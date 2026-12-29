@@ -43,7 +43,7 @@ class MaterialWeatherView(
     private var mDaytime = false
     private var mDarkMode = false
     private var mFirstCardMarginTop = 0
-    private var mGravitySensorEnabled: Boolean = true
+    private var mGravitySensorEnabled: Boolean = false
     private var mAnimate: Boolean = true
     private var mDrawable: Boolean = false
 
@@ -221,6 +221,8 @@ class MaterialWeatherView(
 
     override fun setGravitySensorEnabled(enabled: Boolean) {
         mGravitySensorEnabled = enabled
+        mCurrentView?.gravitySensorEnabled = enabled
+        mPreviousView?.gravitySensorEnabled = enabled
     }
 
     companion object {

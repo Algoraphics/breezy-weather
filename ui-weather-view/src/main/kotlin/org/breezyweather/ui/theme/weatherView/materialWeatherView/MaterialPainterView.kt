@@ -46,7 +46,7 @@ class MaterialPainterView(
     isDrawable: Boolean,
     currentScrollRate: Float,
 
-    var gravitySensorEnabled: Boolean,
+    gravitySensorEnabled: Boolean,
     var animatable: Boolean,
 ) : View(context) {
 
@@ -61,6 +61,18 @@ class MaterialPainterView(
     private var canvasSize = IntArray(2)
     private var rotation2D = 0f
     private var rotation3D = 0f
+
+    var gravitySensorEnabled = gravitySensorEnabled
+        set(value) {
+            if (field == value) return
+            field = value
+            rotation2D = 0f
+            rotation3D = 0f
+            if (drawable) {
+                updateGravityListening()
+                postInvalidate()
+            }
+        }
 
     @FloatRange(from = 0.0)
     private var lastScrollRate = 0f
@@ -264,8 +276,8 @@ class MaterialPainterView(
         impl!!.updateData(
             canvasSize,
             interval.toLong(),
-            rotators!![0].rotation.toFloat(),
-            rotators!![1].rotation.toFloat()
+            if (gravitySensorEnabled) rotators!![0].rotation.toFloat() else 0f,
+            if (gravitySensorEnabled) rotators!![1].rotation.toFloat() else 0f
         )
 
         if (impl != null && rotators != null) {
@@ -277,8 +289,8 @@ class MaterialPainterView(
                     canvasSize,
                     this,
                     scrollRate,
-                    rotators!![0].rotation.toFloat(),
-                    rotators!![1].rotation.toFloat()
+                    if (gravitySensorEnabled) rotators!![0].rotation.toFloat() else 0f,
+                    if (gravitySensorEnabled) rotators!![1].rotation.toFloat() else 0f
                 )
             }
         }
@@ -300,19 +312,19 @@ class MaterialPainterView(
         rotation2D = 0f
         rotation3D = 0f
 
-        context.sensorManager?.registerListener(
-            mGravityListener,
-            gravitySensor,
-            SensorManager.SENSOR_DELAY_FASTEST
-        )
-
-        if (orientationListener.canDetectOrientation()) {
-            orientationListener.enable()
-        }
+        updateGravityListening()
 
         setWeatherImplementor()
         setIntervalComputer()
         postInvalidate()
+    }
+
+    private fun updateGravityListening() {
+        context.sensorManager?.unregisterListener(mGravityListener, gravitySensor)
+        orientationListener.disable()
+        if (!gravitySensorEnabled) return
+        context.sensorManager?.registerListener(mGravityListener, gravitySensor, SensorManager.SENSOR_DELAY_FASTEST)
+        if (orientationListener.canDetectOrientation()) orientationListener.enable()
     }
 
     private fun getWeatherBackgroundDrawable(
