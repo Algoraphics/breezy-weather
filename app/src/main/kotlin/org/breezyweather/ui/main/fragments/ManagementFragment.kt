@@ -105,7 +105,6 @@ import org.breezyweather.common.extensions.isDarkMode
 import org.breezyweather.common.extensions.setSystemBarStyle
 import org.breezyweather.common.source.getName
 import org.breezyweather.common.utils.helpers.IntentHelper
-import org.breezyweather.common.utils.helpers.PermissionHelper
 import org.breezyweather.common.utils.helpers.SnackbarHelper
 import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.settings.SettingsManager
@@ -215,9 +214,6 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
             }
         }
 
-        var notificationDismissed by remember {
-            mutableStateOf(viewModel.statementManager.isPostNotificationDialogAlreadyShown)
-        }
         var notificationAppUpdateCheckDismissed by remember {
             mutableStateOf(viewModel.statementManager.isAppUpdateCheckDialogAlreadyShown)
         }
@@ -384,7 +380,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                         )
                     }
                     var hasNotificationPermission: Boolean? = null
-                    if (!notificationDismissed || !notificationAppUpdateCheckDismissed) {
+                    if (BreezyWeather.instance.isGitHubUpdateCheckerEnabled && !notificationAppUpdateCheckDismissed) {
                         val notificationPermissionState = rememberMultiplePermissionsState(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 listOf(Manifest.permission.POST_NOTIFICATIONS)
@@ -395,42 +391,6 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                         )
                         hasNotificationPermission = notificationPermissionState.permissions.isEmpty() ||
                             notificationPermissionState.permissions[0].status == PermissionStatus.Granted
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        AnimatedVisibilitySlideVertically(
-                            hasNotificationPermission == false && !notificationDismissed
-                        ) {
-                            Column {
-                                NotificationCard(
-                                    title = stringResource(R.string.dialog_permissions_notification_title),
-                                    summary = stringResource(R.string.dialog_permissions_notification_content),
-                                    onClick = {
-                                        viewModel.statementManager.setPostNotificationDialogAlreadyShown()
-                                        notificationDismissed = true
-
-                                        PermissionHelper.requestPermissionWithFallback(
-                                            activity = requireActivity(),
-                                            permission = Manifest.permission.POST_NOTIFICATIONS,
-                                            fallback = {
-                                                IntentHelper.startNotificationSettingsActivity(requireActivity())
-                                            }
-                                        )
-                                    },
-                                    onClose = {
-                                        viewModel.statementManager.setPostNotificationDialogAlreadyShown()
-                                        notificationDismissed = true
-                                        /*
-                                         * We could turn off alert notification from SettingsManager, but
-                                         * it’s best not to, as the user can still enable notification
-                                         * permission again from Android settings, and there is a
-                                         * permission check before sending any notification even if
-                                         * preference is enabled.
-                                         */
-                                    }
-                                )
-                                Spacer(modifier = Modifier.height(dimensionResource(R.dimen.small_margin)))
-                            }
-                        }
                     }
                     if (BreezyWeather.instance.isGitHubUpdateCheckerEnabled) {
                         AnimatedVisibilitySlideVertically(

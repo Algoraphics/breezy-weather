@@ -18,6 +18,13 @@ import androidx.core.view.WindowInsetsCompat
 
 class ForecastMapActivity : Activity() {
     private var mapView: WebView? = null
+    private var topInsetPx = 0
+
+    private fun applyMapTopInset(view: WebView) {
+        view.evaluateJavascript(
+            "window.setRainshineTopInset && window.setRainshineTopInset($topInsetPx)", null
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +49,11 @@ class ForecastMapActivity : Activity() {
             userAgentString += " Rainshine/0.1 (+https://github.com/Algoraphics/breezy-weather)"
         }
         view.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                applyMapTopInset(view)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.isForMainFrame) handleNavigation(request.url)
                 return true
@@ -54,9 +66,14 @@ class ForecastMapActivity : Activity() {
             }
         }
 
-        // Android 15+ enforces edge-to-edge for modern target SDKs. Inset the WebView
-        // itself rather than placing HTML controls behind system bars.
+        // Map tiles extend behind the status bar. Keep side/bottom insets native,
+        // and pass the top safe inset to floating HTML controls.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+        }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -72,7 +89,9 @@ class ForecastMapActivity : Activity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            root.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            root.setPadding(bars.left, 0, bars.right, bars.bottom)
+            topInsetPx = bars.top
+            applyMapTopInset(view)
             insets
         }
         setContentView(container)

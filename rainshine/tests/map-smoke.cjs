@@ -8,22 +8,30 @@ new Function(scripts[0]); // bundled Leaflet parses
 const source = scripts[1].replace('__RAINSHINE_LAT__','37.6').replace('__RAINSHINE_LON__','-122.4').replace('__RAINSHINE_HAS_INITIAL__','true');
 const elements = Object.fromEntries(['layers','selectedElevation','tileError','cancel'].map(id=>[id,{style:{}}]));
 function element(tag){return {tag,style:{},children:[],attributes:{},appendChild(child){this.children.push(child)},setAttribute(key,value){this.attributes[key]=value}}}
-let click,tile,latlon,popupLat,popupContent,options,attributionPrefix,pending=[];
+let click,tile,latlon,popupLat,popupContent,popupOptions,options,attributionPrefix,pending=[];
 const map={setView(){return this},hasLayer(l){return l===tile},removeLayer(){tile=null},on(event,cb){assert.equal(event,'click');click=cb},attributionControl:{setPrefix(v){attributionPrefix=v}}};
 const L={
  map:(id,opts)=>{options=opts;return map},
  tileLayer:(url,opts)=>({url,opts,on(){return this},addTo(){tile=this;return this}}),
  circleMarker:(arr)=>({addTo(){latlon=arr;return this},setLatLng(a){latlon=a}}),
- popup:()=>({setContent(c){popupContent=c;return this},setLatLng(p){popupLat=p;return this},openOn(){return this}}),
+ popup:(opts)=>({options:(popupOptions=opts),setContent(c){popupContent=c;return this},setLatLng(p){popupLat=p;return this},openOn(){return this}}),
  DomEvent:{disableClickPropagation(){}}
 };
 const location={href:''};
 const fetch=(url)=>{pending.push(url);return Promise.resolve({ok:true,json:()=>Promise.resolve({elevation:[1500]})})};
-const document={getElementById:id=>elements[id],createElement:element};
+const css={};
+const document={getElementById:id=>elements[id],createElement:element,documentElement:{style:{setProperty:(k,v)=>{css[k]=v}}}};
+const window={devicePixelRatio:3};
 const savedLayer = {};
 const storage={getItem:key=>savedLayer[key]??null,setItem:(key,value)=>{savedLayer[key]=value}};
-const execute=new Function('L','document','location','fetch','AbortController','localStorage',source);
-execute(L,document,location,fetch,AbortController,storage);
+const execute=new Function('L','document','location','fetch','AbortController','localStorage','window',source);
+execute(L,document,location,fetch,AbortController,storage,window);
+window.setRainshineTopInset(90);
+assert.equal(css['--rainshine-top-inset'],'30px');
+assert.deepEqual(popupOptions.autoPanPaddingTopLeft,[16,100]);
+window.setRainshineTopInset(0);
+assert.equal(css['--rainshine-top-inset'],'0px');
+assert.deepEqual(popupOptions.autoPanPaddingTopLeft,[16,70]);
 assert.equal(options.zoomControl,false);
 assert.equal(attributionPrefix,false,'Remove redundant library link only');
 assert.match(tile.opts.attribution,/OpenStreetMap contributors/);
@@ -31,7 +39,7 @@ assert.equal(pending.length,0,'No elevation request before selecting a point');
 assert.match(tile.url,/openstreetmap/);
 elements.layers.onclick();assert.match(tile.url,/USGSTopo/);
 assert.equal(savedLayer['rainshine.map.layer'],'topo');
-execute(L,document,location,fetch,AbortController,storage);
+execute(L,document,location,fetch,AbortController,storage,window);
 assert.match(tile.url,/USGSTopo/,'Map style is remembered');
 click({latlng:{lat:37.75432,lng:-119.59321}});
 assert.equal(pending.length,1);
