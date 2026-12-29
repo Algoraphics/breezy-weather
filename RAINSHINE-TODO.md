@@ -1,22 +1,38 @@
 # Rainshine improvements backlog
 
-Working design list for improving the Breezy-based Android app after the first forecast-map preview has been tested. Items here are proposals, not implemented features. Keep this document current as the design evolves.
+Prioritized design list for Rainshine, a personal Android fork of Breezy Weather. The smaller signed preview installed successfully on Ethan's phone on December 29, 2026. These are proposed next changes, not implemented features. Keep the list updated as we test and iterate.
 
-## UI and navigation
+## 1. Quick fixes and polish
 
-- [ ] **Simplify the wind card.** Drop the separate nighttime wind-speed row on the conditions card; keep the primary wind speed easy to read. Confirm which daily/conditions visualization is meant when reviewing the screen; do not remove useful gust or hourly detail by accident.
-- [ ] **Consider a map in Add Favorite Location.** Explore a map section within the favorite-location flow, so that adding a place by map and adding one by search are both natural options. This is an open design decision; the prototype currently exposes the map from the main forecast toolbar.
-- [ ] **Inline search on Favorites.** Put the search bar directly on the favorites/location-list page rather than requiring an extra plus-button screen. Start searching automatically after a short debounce as the user types; cancel or discard outdated requests and keep results responsive. Preserve the ability to select and save a result, and handle loading, no results, and errors clearly.
+- [ ] **Fix map screen insets.** The top and bottom map controls overlap Android's status/navigation bars. Respect system bar and gesture-navigation insets (including landscape); keep all buttons fully visible and tappable. Test on the user's actual phone.
+- [ ] **Simplify the wind card.** Drop the separate nighttime wind-speed row on the conditions card; keep the primary wind speed easy to read. Confirm which daily/conditions visualization is meant when reviewing the screen; preserve useful gust and hourly detail.
+- [ ] **Handle unconfigured forecast providers.** AccuWeather complains about its missing API key in the fork. Do not attempt to use upstream's credentials. Default to a usable keyless provider (NWS in the US or Open-Meteo worldwide, subject to availability); don't select unconfigured keyed sources automatically. Keep optional self-configured keys accessible in settings and show clear fallback/source attribution.
+- [ ] **Make the road map the lightweight starting view.** Start with the existing OpenStreetMap street layer, with topo a deliberate toggle. Remember the preference and cache normally permitted, previously viewed tiles; request only visible tiles and avoid prefetching or loading optional overlays until enabled. Measure actual network use rather than assuming street tiles are always smaller. Provide a clear error or coordinate-entry fallback for poor connectivity.
 
-## Weather source behavior
+## 2. Everyday location-flow improvements
 
-- [ ] **Make provider selection automatic by default.** Remove the need to choose a custom forecast source for each location when jumping to or adding a place. Use the user's app-wide default forecast source, or a sensible location-based automatic selection. If the preferred source cannot serve the location, fall back transparently to a supported source. Decide whether source overrides remain available in advanced settings; they should not interrupt routine location selection.
+- [ ] **Make provider selection automatic by default.** No custom forecast source dialog every time a location is added or visited. Use an app-wide preference or sensible location-based automatic choice; fall back transparently when the preferred source cannot serve a point. Decide whether per-location overrides remain available in advanced settings.
+- [ ] **Debounced search as you type.** Start searching automatically after a short debounce, cancel or discard outdated results, handle loading/no results/errors clearly, and make selections responsive. Avoid unnecessary network calls.
+- [ ] **Inline search on Favorites.** Put the search bar directly on the favorites/location-list page rather than behind a plus-button screen.
+- [ ] **Consider a map section in the Favorites/add-location flow.** Explore a single natural place to search by name, select an arbitrary point on a map, or select an existing favorite. The current map toolbar button works as an entry point; don't duplicate awkward location-add paths. Discuss layout before committing.
+- [ ] **Optional weather-station map overlay (decision pending).** The first standalone HTML prototype contained station pins, but the current native Rainshine prototype deliberately omitted them when the goal changed to selecting exact forecast coordinates. A station overlay could show real nearby measurements independently of the selected forecast point; only add if Ethan wants that capability. Start with keyless public official station metadata/observations where useful, not a mandatory Netatmo/WeatherXM integration. Label observed values, sources, timestamps and forecast-vs-station differences.
 
-## Before routine use
+## 3. Bigger features: historical context and specialized data
 
-- [ ] Test the existing preview on the phone: map opens, selected coordinates are preserved, a destination forecast loads from a keyless provider, and the original Breezy app remains unaffected.
-- [ ] Establish a stable private APK signing key and verify in-place updates preserve favorites/settings before moving beyond disposable previews.
+- [ ] **Past weather / historical timeline.** Let the user go backward from the current forecast to review historical conditions at the selected point (confirm whether “reverse the weather conditions” means a scrollable past timeline or something else). Distinguish observed station history from gridded/reanalysis estimates, display date/time and provenance, fetch on demand, and avoid presenting old forecasts as measurements.
+- [ ] **Annual averages card.** Show a concise annual climate-average/normals summary for the place, with a tap-through to month-by-month details such as typical highs/lows and precipitation. Clearly label the averaging period and distinguish long-term climatology from recent history and current forecasts. Reuse existing Breezy normals support where practical.
+- [ ] **Incorporate tides.** Explore a context-sensitive coastal tides card or dedicated detail view using Ethan's existing tides-app workflow and NOAA tide data where available. Preserve existing useful tides features; show local time, tide station, distance from selected forecast point, and relevant high/low times. No tides card for inland locations by default. Decide how much of the separate tides app to integrate rather than duplicating everything.
+
+## 4. Larger experience redesign and optional map layers
+
+- [ ] **Gesture-first navigation (design discussion).** Consider swiping left/right from the main weather view to reveal the map/favorites panels instead of switching saved locations. Still provide visible map/favorites affordances for discoverability, accessibility and non-gesture use. Preserve normal vertical scrolling, respect Android system edge/back gestures, and avoid conflicts with horizontal chart gestures. Prototype transitions and decide which side opens which panel before changing default navigation.
+- [ ] **Weather map layers (design discussion).** Keep the base map useful and fast by default. Start with an optional observed precipitation/radar layer; provide a legend, timestamp and obvious on/off toggle. Fetch only when visible/enabled, keep the forecast-point picker responsive, and only animate if intentionally requested. Add forecast precipitation as a separately labeled layer later if useful; never confuse predicted rain with observed radar. Consider wind/temperature or other overlays only after the first layer proves useful. Identify genuinely free/keyless sources, data constraints, coverage and caching requirements before implementation.
+
+## Delivery / routine use
+
+- [x] First signed preview installed on Ethan's phone (December 29, 2026). Validate live forecast source and exact-coordinate behavior during testing; app-wide default and missing-key handling remain follow-up work.
+- [ ] Establish a stable private APK signing key and verify in-place updates preserve favorites/settings before relying on it routinely. Continue publishing smaller ARM64 and universal variants where appropriate.
 
 ## Design principles
 
-Fast, intuitive everyday summaries with details available when wanted. A forecast is for a selected geographic point, including mountain and campsite locations, not necessarily a physical weather station. No required paid API, website, or custom server for this scope.
+Fast, intuitive everyday summaries with details available when wanted. A forecast is for a selected geographic point, including mountain and campsite locations, not necessarily a physical weather station. Observations and history are optional context, not a prerequisite for point forecasts. Keep the simple base view fast; map layers and additional data are opt-in. No required paid API, website, or custom server for this scope.
