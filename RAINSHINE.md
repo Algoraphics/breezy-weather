@@ -9,6 +9,9 @@ A personal, modified Android fork of [Breezy Weather](https://github.com/breezy-
 - NWS (US), Open-Meteo (worldwide) and MET Norway (worldwide) are available without bundled commercial API credentials. Bring your own provider credentials through settings if desired, subject to provider terms.
 - Experimental APK, not yet a substitute for official mountain weather advisories.
 
+## Backlog
+See [Rainshine improvements backlog](RAINSHINE-TODO.md) for proposed UI and source-selection changes.
+
 ## Install / build
 Use an APK from [releases](https://github.com/Algoraphics/breezy-weather/releases) once the preview workflow succeeds. Run `./gradlew assembleBasicDebug` without `-Pbreezy`. Preview debug builds may need to be uninstalled to replace builds signed with a different debug key. We will establish a stable release signing key before routine updates.
 
