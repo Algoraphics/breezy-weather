@@ -21,6 +21,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.Size
+import androidx.appcompat.content.res.AppCompatResources
 import breezyweather.domain.location.model.Location
 import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
@@ -29,6 +30,7 @@ import org.breezyweather.common.extensions.formatPercent
 import org.breezyweather.common.extensions.getCalendarMonth
 import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.common.options.appearance.DetailScreen
+import org.breezyweather.domain.weather.model.drawableArrow
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
 import org.breezyweather.ui.theme.ThemeManager
@@ -49,6 +51,7 @@ class HourlyTemperatureAdapter(
     provider: ResourceProvider,
     private val temperatureUnit: TemperatureUnit,
     private val showPrecipitationProbability: Boolean = true,
+    private val combinedOverview: Boolean = false,
 ) : AbsHourlyTrendAdapter(activity, location) {
     private val mResourceProvider: ResourceProvider = provider
     private val mTemperatures: Array<Float?>
@@ -100,8 +103,8 @@ class HourlyTemperatureAdapter(
                 null,
                 mHighestTemperature,
                 mLowestTemperature,
-                p?.takeIf { it.value > 0 && showPrecipitationProbability }?.inPercent?.toFloat(),
-                p?.takeIf { it.value > 0 && showPrecipitationProbability }?.formatPercent(activity, UnitWidth.NARROW),
+                p?.takeIf { it.value > 0 && showPrecipitationProbability && !combinedOverview }?.inPercent?.toFloat(),
+                p?.takeIf { it.value > 0 && showPrecipitationProbability && !combinedOverview }?.formatPercent(activity, UnitWidth.NARROW),
                 100f,
                 0f
             )
@@ -130,9 +133,29 @@ class HourlyTemperatureAdapter(
                 activity.getThemeColor(R.attr.colorPrecipitationProbability)
             )
             mPolylineAndHistogramView.setHistogramAlpha(if (lightTheme) 0.2f else 0.5f)
-            hourlyItem.contentDescription = talkBackBuilder.toString()
-            hourlyItem.setOnClickListener {
-                onItemClicked(activity, location, bindingAdapterPosition, DetailScreen.TAG_CONDITIONS)
+            if (combinedOverview) {
+                val amount = hourly.precipitation?.total?.formatMeasure(
+                    activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
+                ) ?: "—"
+                val chance = p?.formatPercent(activity, UnitWidth.NARROW) ?: "—"
+                val speed = hourly.wind?.speed?.formatMeasure(
+                    activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
+                ) ?: "—"
+                val arrow = hourly.wind?.drawableArrow?.let {
+                    AppCompatResources.getDrawable(activity, it)?.mutate()?.apply {
+                        setTint(activity.getThemeColor(R.attr.colorTitleText))
+                    }
+                }
+                hourlyItem.setForecastOverview(amount, chance, speed, arrow)
+                talkBackBuilder.append(". Precipitation: $amount. Chance: $chance. Wind: $speed.")
+                hourlyItem.contentDescription = talkBackBuilder.toString()
+                hourlyItem.setOnClickListener(null)
+                hourlyItem.isClickable = false
+            } else {
+                hourlyItem.contentDescription = talkBackBuilder.toString()
+                hourlyItem.setOnClickListener {
+                    onItemClicked(activity, location, bindingAdapterPosition, DetailScreen.TAG_CONDITIONS)
+                }
             }
         }
 

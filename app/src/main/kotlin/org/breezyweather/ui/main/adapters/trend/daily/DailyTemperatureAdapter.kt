@@ -22,6 +22,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.Size
+import androidx.appcompat.content.res.AppCompatResources
 import breezyweather.domain.location.model.Location
 import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
@@ -30,6 +31,10 @@ import org.breezyweather.common.extensions.formatPercent
 import org.breezyweather.common.extensions.getCalendarMonth
 import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.common.options.appearance.DetailScreen
+import org.breezyweather.domain.weather.model.averageWind
+import org.breezyweather.domain.weather.model.drawableArrow
+import org.breezyweather.domain.weather.model.fullDayPrecipitation
+import org.breezyweather.domain.weather.model.hasCompletePrecipitation
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
 import org.breezyweather.ui.theme.ThemeManager
@@ -50,6 +55,7 @@ class DailyTemperatureAdapter(
     provider: ResourceProvider,
     private val temperatureUnit: TemperatureUnit,
     private val showPrecipitationProbability: Boolean = true,
+    private val combinedOverview: Boolean = false,
 ) : AbsDailyTrendAdapter(activity, location) {
     private val mResourceProvider: ResourceProvider = provider
     private val mDaytimeTemperatures: Array<Float?>
@@ -110,7 +116,9 @@ class DailyTemperatureAdapter(
                 }
             }
             dailyItem.setDayIconDrawable(
-                daily.day?.weatherCode?.let { ResourceHelper.getWeatherIcon(mResourceProvider, it, true) },
+                (daily.day?.weatherCode ?: daily.night?.weatherCode?.takeIf { combinedOverview })?.let {
+                    ResourceHelper.getWeatherIcon(mResourceProvider, it, daily.day?.weatherCode != null)
+                },
                 missingIconVisibility = View.INVISIBLE
             )
             val daytimePrecipitationProbability = daily.day?.precipitationProbability?.total
@@ -134,8 +142,8 @@ class DailyTemperatureAdapter(
                 ),
                 mHighestTemperature,
                 mLowestTemperature,
-                p?.takeIf { it.value > 0 && showPrecipitationProbability }?.inPercent?.toFloat(),
-                p?.takeIf { it.value > 0 && showPrecipitationProbability }?.formatPercent(activity, UnitWidth.NARROW),
+                p?.takeIf { it.value > 0 && showPrecipitationProbability && !combinedOverview }?.inPercent?.toFloat(),
+                p?.takeIf { it.value > 0 && showPrecipitationProbability && !combinedOverview }?.formatPercent(activity, UnitWidth.NARROW),
                 100f,
                 0f
             )
@@ -164,13 +172,36 @@ class DailyTemperatureAdapter(
                 activity.getThemeColor(R.attr.colorPrecipitationProbability)
             )
             mPolylineAndHistogramView.setHistogramAlpha(if (lightTheme) 0.2f else 0.5f)
-            dailyItem.setNightIconDrawable(
-                daily.night?.weatherCode?.let { ResourceHelper.getWeatherIcon(mResourceProvider, it, false) },
-                missingIconVisibility = View.INVISIBLE
-            )
-            dailyItem.contentDescription = talkBackBuilder.toString()
-            dailyItem.setOnClickListener {
-                onItemClicked(activity, location, bindingAdapterPosition, DetailScreen.TAG_CONDITIONS)
+            if (combinedOverview) {
+                dailyItem.setNightIconDrawable(null, missingIconVisibility = View.GONE)
+                val total = daily.fullDayPrecipitation
+                val amount = total?.formatMeasure(
+                    activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
+                )?.let { if (daily.hasCompletePrecipitation) it else "$it+" } ?: "—"
+                val chance = p?.formatPercent(activity, UnitWidth.NARROW) ?: "—"
+                val average = daily.averageWind(location.weather!!.hourlyForecast, location.timeZone)
+                val averageSpeed = average?.wind?.speed?.formatMeasure(
+                    activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
+                )?.let { if (average?.isPartial == true) "~$it" else it } ?: "—"
+                val arrow = average?.wind?.drawableArrow?.let {
+                    AppCompatResources.getDrawable(activity, it)?.mutate()?.apply {
+                        setTint(activity.getThemeColor(R.attr.colorTitleText))
+                    }
+                }
+                dailyItem.setForecastOverview(amount, chance, averageSpeed, arrow)
+                talkBackBuilder.append(". Precipitation: $amount. Maximum reported chance: $chance. Average wind: $averageSpeed.")
+                dailyItem.contentDescription = talkBackBuilder.toString()
+                dailyItem.setOnClickListener(null)
+                dailyItem.isClickable = false
+            } else {
+                dailyItem.setNightIconDrawable(
+                    daily.night?.weatherCode?.let { ResourceHelper.getWeatherIcon(mResourceProvider, it, false) },
+                    missingIconVisibility = View.INVISIBLE
+                )
+                dailyItem.contentDescription = talkBackBuilder.toString()
+                dailyItem.setOnClickListener {
+                    onItemClicked(activity, location, bindingAdapterPosition, DetailScreen.TAG_CONDITIONS)
+                }
             }
         }
 

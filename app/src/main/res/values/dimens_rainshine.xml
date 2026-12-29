@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="rainshine_daily_overview_height">340dp</dimen>
+    <dimen name="rainshine_hourly_overview_height">268dp</dimen>
+</resources>

@@ -43,6 +43,7 @@ class HourlyTrendItemView @JvmOverloads constructor(
     defStyleRes: Int = 0,
 ) : AbsTrendItemView(context, attrs, defStyleAttr, defStyleRes) {
     private var mChartItem: AbsChartItemView? = null
+    private val overviewRows = ForecastOverviewRows(context)
     private val mHourTextPaint = Paint().apply {
         isAntiAlias = true
         textAlign = Paint.Align.CENTER
@@ -105,8 +106,10 @@ class HourlyTrendItemView @JvmOverloads constructor(
             y += iconMargin
         }
 
+        y = overviewRows.measureTop(y)
         // margin bottom.
         val marginBottom = context.dpToPx(TrendRecyclerView.ITEM_MARGIN_BOTTOM_DIP.toFloat())
+        val overviewBottom = overviewRows.measureBottom(height, marginBottom)
 
         // chartItem item view.
         mChartItem?.measure(
@@ -115,7 +118,7 @@ class HourlyTrendItemView @JvmOverloads constructor(
                 MeasureSpec.EXACTLY
             ),
             MeasureSpec.makeMeasureSpec(
-                (height - marginBottom - y).toInt(),
+                (height - marginBottom - y - overviewBottom).toInt().coerceAtLeast(0),
                 MeasureSpec.EXACTLY
             )
         )
@@ -148,6 +151,13 @@ class HourlyTrendItemView @JvmOverloads constructor(
                 it.draw(canvas)
             }
         }
+        overviewRows.draw(canvas, measuredWidth, mContentColor)
+    }
+
+    fun setForecastOverview(amount: String, chance: String, speed: String, arrow: Drawable?) {
+        overviewRows.set(amount, chance, speed, arrow)
+        requestLayout()
+        invalidate()
     }
 
     fun setHourText(hourText: String?) {

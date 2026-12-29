@@ -19,6 +19,7 @@ package org.breezyweather.domain.weather.model
 import android.content.Context
 import breezyweather.domain.location.model.Location
 import breezyweather.domain.weather.model.Daily
+import breezyweather.domain.weather.model.Hourly
 import breezyweather.domain.weather.model.Wind
 import org.breezyweather.unit.precipitation.Precipitation.Companion.micrometers
 import org.breezyweather.R
@@ -30,6 +31,12 @@ import org.breezyweather.common.extensions.getLongWeekdayDayMonth
 import org.breezyweather.common.extensions.getWeek
 import org.breezyweather.unit.temperature.TemperatureUnit
 import java.util.Calendar
+import java.util.TimeZone
+import org.breezyweather.unit.speed.Speed.Companion.centimetersPerSecond
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.time.Duration.Companion.days
 
 /**
@@ -159,3 +166,31 @@ val Daily.fullDayWind: Wind?
             gusts = gust
         )
     }
+
+/** Average the available hourly sustained wind samples on the destination's local date. */
+data class DailyWindAverage(val wind: Wind, val samples: Int, val expectedHours: Int) {
+    val isPartial: Boolean get() = samples < expectedHours
+}
+
+fun Daily.averageWind(hourly: List<Hourly>, timeZone: TimeZone): DailyWindAverage? {
+    val nextDay = Calendar.getInstance(timeZone).apply {
+        time = date
+        add(Calendar.DAY_OF_YEAR, 1)
+    }.timeInMillis
+    val winds = hourly.asSequence()
+        .filter { it.date.time >= date.time && it.date.time < nextDay }
+        .distinctBy { it.date.time }
+        .mapNotNull { it.wind?.takeIf { wind -> wind.speed != null } }
+        .toList()
+    if (winds.isEmpty()) return null
+    val speed = winds.map { it.speed!!.value }.average().centimetersPerSecond
+    val withDirection = winds.filter { it.degree != null && it.degree!! in 0.0..360.0 && it.speed!!.value > 0 }
+    val direction = if (withDirection.isEmpty()) null else {
+        val x = withDirection.sumOf { it.speed!!.value.toDouble() * sin(it.degree!! * Math.PI / 180.0) }
+        val y = withDirection.sumOf { it.speed!!.value.toDouble() * cos(it.degree!! * Math.PI / 180.0) }
+        val weight = withDirection.sumOf { it.speed!!.value.toDouble() }
+        if (hypot(x, y) < weight * 0.05) -1.0 else (atan2(x, y) * 180.0 / Math.PI + 360.0) % 360.0
+    }
+    val expectedHours = ((nextDay - date.time) / 3_600_000L).toInt().coerceAtLeast(1)
+    return DailyWindAverage(Wind(degree = direction, speed = speed), winds.size, expectedHours)
+}

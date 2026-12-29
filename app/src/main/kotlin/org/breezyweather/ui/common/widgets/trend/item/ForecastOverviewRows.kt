@@ -1,0 +1,80 @@
+/*
+ * Rainshine forecast overview rows. Part of the LGPL-3.0 Breezy Weather fork.
+ */
+package org.breezyweather.ui.common.widgets.trend.item
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.Drawable
+import org.breezyweather.R
+import org.breezyweather.common.extensions.dpToPx
+import org.breezyweather.common.extensions.fontScaleToApply
+import org.breezyweather.common.extensions.getTypefaceFromTextAppearance
+
+internal class ForecastOverviewRows(private val context: Context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = (context.dpToPx(12f) * context.fontScaleToApply).toFloat()
+        typeface = context.getTypefaceFromTextAppearance(R.style.content_text)
+    }
+    private val gap = context.dpToPx(2f)
+    private val arrowSize = context.dpToPx(16f).toInt()
+    private var enabled = false
+    private var amount = ""
+    private var chance = ""
+    private var speed = ""
+    private var arrow: Drawable? = null
+    private var amountBaseline = 0f
+    private var chanceBaseline = 0f
+    private var windBaseline = 0f
+    private var arrowTop = 0f
+
+    fun set(amount: String, chance: String, speed: String, arrow: Drawable?) {
+        enabled = true
+        this.amount = amount
+        this.chance = chance
+        this.speed = speed
+        this.arrow = arrow?.apply { setBounds(0, 0, arrowSize, arrowSize) }
+    }
+
+    fun measureTop(startY: Float): Float {
+        if (!enabled) return startY
+        val metrics = paint.fontMetrics
+        val height = metrics.bottom - metrics.top
+        amountBaseline = startY - metrics.top
+        chanceBaseline = amountBaseline + height + gap
+        return startY + height * 2 + gap * 2
+    }
+
+    fun measureBottom(height: Int, marginBottom: Float): Float {
+        if (!enabled) return 0f
+        val metrics = paint.fontMetrics
+        val lineHeight = metrics.bottom - metrics.top
+        windBaseline = height - marginBottom - metrics.bottom
+        arrowTop = height - marginBottom - lineHeight - gap - arrowSize
+        return lineHeight + gap * 2 + arrowSize
+    }
+
+    fun draw(canvas: Canvas, width: Int, color: Int) {
+        if (!enabled) return
+        paint.color = color
+        drawText(canvas, amount, width, amountBaseline)
+        drawText(canvas, chance, width, chanceBaseline)
+        arrow?.let {
+            val save = canvas.save()
+            canvas.translate((width - arrowSize) / 2f, arrowTop)
+            it.draw(canvas)
+            canvas.restoreToCount(save)
+        }
+        drawText(canvas, speed, width, windBaseline)
+    }
+
+    private fun drawText(canvas: Canvas, value: String, width: Int, baseline: Float) {
+        val available = (width - context.dpToPx(4f)).coerceAtLeast(1f)
+        val measured = paint.measureText(value)
+        paint.textScaleX = if (measured > available) available / measured else 1f
+        canvas.drawText(value, width / 2f, baseline, paint)
+        paint.textScaleX = 1f
+    }
+}

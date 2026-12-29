@@ -42,6 +42,7 @@ class HourlyTrendAdapter(
     private val activity: BreezyActivity,
     private val host: TrendRecyclerView,
     initialIndex: Int = 0,
+    private val combinedOverview: Boolean = false,
 ) : RecyclerView.Adapter<AbsHourlyTrendAdapter.ViewHolder>() {
 
     var adapters: Array<AbsHourlyTrendAdapter> = emptyArray()
@@ -58,6 +59,11 @@ class HourlyTrendAdapter(
         val provider = ResourcesProviderFactory.newInstance
         val tempUnit = SettingsManager.getInstance(activity).getTemperatureUnit(activity)
 
+        if (combinedOverview) {
+            adapters = arrayOf(HourlyTemperatureAdapter(activity, location, provider, tempUnit, combinedOverview = true))
+            selectedIndex = 0
+            return
+        }
         adapters = SettingsManager.getInstance(activity).hourlyTrendDisplayList.map {
             when (it) {
                 HourlyTrendDisplay.TAG_TEMPERATURE -> HourlyTemperatureAdapter(activity, location, provider, tempUnit)

@@ -38,6 +38,7 @@ import org.breezyweather.ui.theme.resource.ResourcesProviderFactory
 class DailyTrendAdapter(
     private val activity: BreezyActivity,
     private val host: TrendRecyclerView,
+    private val combinedOverview: Boolean = false,
 ) : RecyclerView.Adapter<AbsDailyTrendAdapter.ViewHolder>() {
 
     var adapters: Array<AbsDailyTrendAdapter> = emptyArray()
@@ -54,6 +55,11 @@ class DailyTrendAdapter(
         val provider = ResourcesProviderFactory.newInstance
         val tempUnit = SettingsManager.getInstance(activity).getTemperatureUnit(activity)
 
+        if (combinedOverview) {
+            adapters = arrayOf(DailyTemperatureAdapter(activity, location, provider, tempUnit, combinedOverview = true))
+            selectedIndex = 0
+            return
+        }
         adapters = SettingsManager.getInstance(activity).dailyTrendDisplayList.map {
             when (it) {
                 DailyTrendDisplay.TAG_TEMPERATURE -> DailyTemperatureAdapter(activity, location, provider, tempUnit)

@@ -42,6 +42,7 @@ class DailyTrendItemView @JvmOverloads constructor(
     defStyleRes: Int = 0,
 ) : AbsTrendItemView(context, attrs, defStyleAttr, defStyleRes) {
     private var mChartItem: AbsChartItemView? = null
+    private val overviewRows = ForecastOverviewRows(context)
     private val mWeekTextPaint = Paint().apply {
         isAntiAlias = true
         textAlign = Paint.Align.CENTER
@@ -128,11 +129,12 @@ class DailyTrendItemView @JvmOverloads constructor(
             y += mIconSize.toFloat()
             y += iconMargin
         }
+        y = overviewRows.measureTop(y)
         var consumedHeight: Float = y
 
         // margin bottom.
         val marginBottom = context.dpToPx(TrendRecyclerView.ITEM_MARGIN_BOTTOM_DIP.toFloat())
-        consumedHeight += marginBottom
+        consumedHeight += marginBottom + overviewRows.measureBottom(height, marginBottom)
 
         // night icon.
         if (mNightIconDrawable != null || mMissingNightIconVisibility == INVISIBLE) {
@@ -144,7 +146,7 @@ class DailyTrendItemView @JvmOverloads constructor(
         // chartItem item view.
         mChartItem?.measure(
             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec((height - consumedHeight).toInt(), MeasureSpec.EXACTLY)
+            MeasureSpec.makeMeasureSpec((height - consumedHeight).toInt().coerceAtLeast(0), MeasureSpec.EXACTLY)
         )
         mTrendViewTop = y
         chartTop = (mTrendViewTop + mChartItem!!.marginTop).toInt()
@@ -183,6 +185,8 @@ class DailyTrendItemView @JvmOverloads constructor(
             canvas.restoreToCount(restoreCount)
         }
 
+        overviewRows.draw(canvas, measuredWidth, mContentColor)
+
         // night icon.
         mNightIconDrawable?.let {
             restoreCount = canvas.save()
@@ -190,6 +194,12 @@ class DailyTrendItemView @JvmOverloads constructor(
             it.draw(canvas)
             canvas.restoreToCount(restoreCount)
         }
+    }
+
+    fun setForecastOverview(amount: String, chance: String, speed: String, arrow: Drawable?) {
+        overviewRows.set(amount, chance, speed, arrow)
+        requestLayout()
+        invalidate()
     }
 
     fun setWeekText(weekText: String?) {
