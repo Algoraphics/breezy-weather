@@ -82,9 +82,16 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -349,23 +356,48 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             items(remoteResults.first) { result ->
-                                ListItem(
-                                    headlineContent = { Text(result.getPlace(requireContext())) },
-                                    supportingContent = { Text(result.administrationLevels()) },
-                                    modifier = Modifier.fillMaxWidth().clickable(enabled = !resolving) {
-                                        keyboard?.hide()
-                                        inlineSearch.setSelectedLocation(result, searchSource)
-                                    }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !resolving) {
+                                            keyboard?.hide()
+                                            inlineSearch.setSelectedLocation(result, searchSource)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                                ) {
+                                    Text(result.getPlace(requireContext()),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(result.administrationLevels(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            // Required credits are part of the scrolling results, not a persistent bar.
+                            item {
+                                Text(
+                                    buildAnnotatedString {
+                                        val underlined = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
+                                        withLink(LinkAnnotation.Url("https://open-meteo.com/en/docs/geocoding-api", underlined)) {
+                                            append("Open-Meteo")
+                                        }
+                                        append(" · ")
+                                        withLink(LinkAnnotation.Url("https://www.geonames.org/", underlined)) {
+                                            append("GeoNames")
+                                        }
+                                        append(" · ")
+                                        withLink(LinkAnnotation.Url("https://creativecommons.org/licenses/by/4.0/", underlined)) {
+                                            append("CC BY 4.0")
+                                        }
+                                    },
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(8.dp)
                                 )
                             }
                         }
                     }
-                    Text(
-                        stringResource(R.string.location_results_by, searchSource.locationSearchAttribution),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(8.dp)
-                    )
                 } else if (validLocationListState.value.isNotEmpty()) {
                 Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     if (locationLoadingState.value) {

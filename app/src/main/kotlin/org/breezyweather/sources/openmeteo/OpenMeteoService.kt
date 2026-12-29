@@ -81,6 +81,7 @@ import org.breezyweather.domain.settings.SourceConfigStore
 import org.breezyweather.sources.openmeteo.json.OpenMeteoAirQualityHourly
 import org.breezyweather.sources.openmeteo.json.OpenMeteoAirQualityResult
 import org.breezyweather.sources.openmeteo.json.OpenMeteoLocationResult
+import org.breezyweather.sources.openmeteo.json.OpenMeteoLocationResults
 import org.breezyweather.sources.openmeteo.json.OpenMeteoWeatherCurrent
 import org.breezyweather.sources.openmeteo.json.OpenMeteoWeatherDaily
 import org.breezyweather.sources.openmeteo.json.OpenMeteoWeatherHourly
@@ -635,24 +636,25 @@ class OpenMeteoService @Inject constructor(
         context: Context,
         query: String,
     ): Observable<List<LocationAddressInfo>> {
-        return mGeocodingApi.getLocations(
-            query,
-            count = 20,
-            context.currentLocale.code
-        ).map { results ->
-            if (results.results == null) {
-                if (results.generationtimeMs != null && results.generationtimeMs > 0.0) {
-                    emptyList()
-                } else {
-                    throw LocationSearchException()
-                }
-            } else {
-                results.results
-                    .filter { !it.countryCode.isNullOrEmpty() }
-                    .map { convertLocation(it) }
-            }
+        val language = context.currentLocale.code
+        val worldwide = mGeocodingApi.getLocations(query, count = 50, language = language)
+            .map(::validSearchResults)
+        // Query US independently so a globally popular name does not crowd out US matches.
+        // If that optional preference query fails, the regular worldwide search still works.
+        val us = mGeocodingApi.getLocations(query, count = 40, language = language, countryCode = "US")
+            .map(::validSearchResults)
+            .onErrorReturnItem(emptyList())
+        return Observable.zip(us, worldwide) { preferred, global ->
+            (preferred + global)
+                .distinctBy { it.id }
+                .sortedBy { if (it.countryCode.equals("US", ignoreCase = true)) 0 else 1 }
+                .map(::convertLocation)
         }
     }
+
+    private fun validSearchResults(response: OpenMeteoLocationResults): List<OpenMeteoLocationResult> =
+        response.results?.filter { !it.countryCode.isNullOrEmpty() }
+            ?: if (response.generationtimeMs != null) emptyList() else throw LocationSearchException()
 
     private fun convertLocation(
         result: OpenMeteoLocationResult,

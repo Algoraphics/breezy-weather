@@ -149,7 +149,9 @@ class ForecastMapActivity : Activity() {
             setTextColor(Color.DKGRAY)
             setLinkTextColor(Color.DKGRAY)
             setPadding(dp(4), dp(2), dp(4), dp(2))
-            background = rounded(0xeaffffff.toInt(), 4)
+            // Transparent credits with a light text halo for busy terrain.
+            setBackgroundColor(Color.TRANSPARENT)
+            setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.WHITE)
             movementMethod = LinkMovementMethod.getInstance()
         }
         root.addView(attribution, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {

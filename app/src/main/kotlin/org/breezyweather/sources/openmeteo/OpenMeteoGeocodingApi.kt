@@ -30,5 +30,6 @@ interface OpenMeteoGeocodingApi {
         @Query("name") name: String,
         @Query("count") count: Int,
         @Query("language") language: String,
+        @Query("countryCode") countryCode: String? = null,
     ): Observable<OpenMeteoLocationResults>
 }
