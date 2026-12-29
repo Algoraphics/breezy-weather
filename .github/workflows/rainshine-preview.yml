@@ -35,11 +35,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          ./gradlew assembleBasicRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/rainshine-gradle.log" || {
+          ./gradlew assembleBasicRelease testBasicReleaseUnitTest --tests "org.breezyweather.RainshineDailySummaryTest" --tests "org.breezyweather.option.appearance.DailyTrendDisplayTest" --no-daemon --build-cache 2>&1 | tee "$RUNNER_TEMP/rainshine-gradle.log" || {
             error="$(grep -E '^e:|^FAILURE:|^> ' "$RUNNER_TEMP/rainshine-gradle.log" | tail -3 | tr '\n' ' ' | cut -c1-130)"
             gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=failure -f context=rainshine/build -f "description=${error:-Release Gradle build failed}"
             exit 1
           }
+          hits=$(grep -c 'FROM-CACHE' "$RUNNER_TEMP/rainshine-gradle.log" || true)
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=rainshine/cache -f "description=Gradle cached task hits: $hits"
       - name: Align, sign and verify APKs
         run: |
           mkdir -p dist
