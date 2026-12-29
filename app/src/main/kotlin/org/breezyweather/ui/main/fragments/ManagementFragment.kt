@@ -35,17 +35,21 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -55,9 +59,12 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,10 +77,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -92,7 +102,6 @@ import org.breezyweather.BreezyWeather
 import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.extensions.isDarkMode
-import org.breezyweather.common.extensions.plus
 import org.breezyweather.common.extensions.setSystemBarStyle
 import org.breezyweather.common.source.getName
 import org.breezyweather.common.utils.helpers.IntentHelper
@@ -116,6 +125,8 @@ import org.breezyweather.ui.main.MainActivityViewModel
 import org.breezyweather.ui.main.adapters.location.LocationAdapter
 import org.breezyweather.ui.main.widgets.LocationItemTouchCallback
 import org.breezyweather.ui.main.widgets.LocationItemTouchCallback.TouchReactor
+import org.breezyweather.ui.search.SearchViewModel
+import org.breezyweather.ui.search.LoadableLocationStatus
 import org.breezyweather.ui.theme.compose.BreezyWeatherTheme
 import org.breezyweather.ui.theme.compose.themeRipple
 import org.breezyweather.ui.theme.resource.ResourcesProviderFactory
@@ -135,6 +146,7 @@ class PushedManagementFragment : ManagementFragment() {
 open class ManagementFragment : MainModuleFragment(), TouchReactor {
 
     protected lateinit var viewModel: MainActivityViewModel
+    private lateinit var inlineSearch: SearchViewModel
 
     private lateinit var layout: LinearLayoutManager
     private lateinit var adapter: LocationAdapter
@@ -171,6 +183,40 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         ensureResourceProvider()
 
         val validLocationListState = viewModel.validLocationList.collectAsState()
+        var query by remember { mutableStateOf("") }
+        val remoteResults by inlineSearch.listResource.collectAsState()
+        val resolving by inlineSearch.isLoading.collectAsState()
+        val chosenResult by inlineSearch.selectedLocation.collectAsState()
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
+        val searchSource = (requireActivity() as MainActivity).sourceManager.getLocationSearchSourceOrDefault("openmeteo")
+
+        DisposableEffect(Unit) {
+            onDispose { inlineSearch.clearSearch() }
+        }
+        LaunchedEffect(chosenResult) {
+            chosenResult?.let { location ->
+                val existing = viewModel.validLocationList.value.firstOrNull {
+                    !it.isCurrentPosition && kotlin.math.abs(it.latitude - location.latitude) < 0.00001 &&
+                        kotlin.math.abs(it.longitude - location.longitude) < 0.00001
+                }
+                if (existing != null) {
+                    viewModel.setLocation(existing.formattedId)
+                } else {
+                    val added = viewModel.addLocation(location, null, requireContext())
+                    SnackbarHelper.showSnackbar(getString(
+                        if (added) R.string.location_message_added else R.string.location_message_already_exists
+                    ))
+                }
+                query = ""
+                inlineSearch.clearSearch()
+                keyboard?.hide()
+                focusManager.clearFocus()
+                val activity = requireActivity() as MainActivity
+                if (!activity.isDrawerLayoutVisible) activity.setManagementFragmentVisibility(false)
+            }
+        }
+
         var notificationDismissed by remember {
             mutableStateOf(viewModel.statementManager.isPostNotificationDialogAlreadyShown)
         }
@@ -217,7 +263,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                 )
             },
             floatingActionButton = {
-                if (validLocationListState.value.isNotEmpty()) {
+                if (validLocationListState.value.isNotEmpty() && query.isBlank()) {
                     Column {
                         if (BreezyWeather.instance.debugMode) {
                             FloatingActionButton(
@@ -250,34 +296,90 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                             }
                             Spacer(modifier = Modifier.height(dimensionResource(R.dimen.normal_margin)))
                         }
-                        FloatingActionButton(
-                            containerColor = MaterialTheme.colorScheme.tertiary,
-                            onClick = {
-                                callback?.onSearchBarClicked()
-                            }
-                        ) {
-                            Icon(
-                                Icons.Outlined.Add,
-                                stringResource(R.string.action_add_new_location)
-                            )
-                        }
                     }
                 }
             }
         ) { paddings ->
-            if (validLocationListState.value.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            // Do not set a horizontal padding as this adds too much padding in
-                            // landscape mode.
-                            top = paddings.calculateTopPadding(),
-                            bottom = paddings.calculateBottomPadding(),
-                            start = dimensionResource(R.dimen.normal_margin),
-                            end = dimensionResource(R.dimen.normal_margin)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddings)
+                    .imePadding()
+                    .padding(horizontal = dimensionResource(R.dimen.normal_margin))
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    enabled = !resolving,
+                    onValueChange = {
+                        query = it
+                        inlineSearch.updateQuery(it)
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.location_search_placeholder)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = {
+                                query = ""
+                                inlineSearch.clearSearch()
+                                keyboard?.hide()
+                                focusManager.clearFocus()
+                            }) {
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.rainshine_clear_search))
+                            }
+                        }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        if (query.trim().length >= 3 && !resolving) inlineSearch.updateQuery(query, immediate = true)
+                        keyboard?.hide()
+                    })
+                )
+                if (query.isNotBlank()) {
+                    when {
+                        query.trim().length < 3 -> Text(
+                            stringResource(R.string.rainshine_search_minimum),
+                            modifier = Modifier.padding(12.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                ) {
+                        remoteResults.second == LoadableLocationStatus.LOADING || resolving -> LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                        )
+                        remoteResults.second == LoadableLocationStatus.ERROR -> Text(
+                            stringResource(R.string.rainshine_search_failed),
+                            modifier = Modifier.padding(12.dp),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        remoteResults.first.isEmpty() -> Text(
+                            stringResource(R.string.rainshine_search_empty),
+                            modifier = Modifier.padding(12.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        else -> LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(remoteResults.first) { result ->
+                                ListItem(
+                                    headlineContent = { Text(result.getPlace(requireContext())) },
+                                    supportingContent = { Text(result.administrationLevels()) },
+                                    modifier = Modifier.fillMaxWidth().clickable(enabled = !resolving) {
+                                        keyboard?.hide()
+                                        inlineSearch.setSelectedLocation(result, searchSource)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.location_results_by, searchSource.locationSearchAttribution),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                } else if (validLocationListState.value.isNotEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     if (locationLoadingState.value) {
                         LinearProgressIndicator(
                             modifier = Modifier
@@ -369,19 +471,9 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                         }
                     )
                 }
-            } else {
+                } else {
                 Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            // Do not set a horizontal padding as this adds too much padding in
-                            // landscape mode.
-                            PaddingValues(horizontal = dimensionResource(R.dimen.normal_margin)) +
-                                PaddingValues(
-                                    top = paddings.calculateTopPadding(),
-                                    bottom = paddings.calculateBottomPadding() + dimensionResource(R.dimen.large_margin)
-                                )
-                        ),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
@@ -390,17 +482,6 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.large_margin))
                     ) {
-                        Button(
-                            onClick = {
-                                callback?.onSearchBarClicked()
-                            }
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_add_new_location),
-                                style = MaterialTheme.typography.bodyLarge,
-                                textAlign = TextAlign.Center
-                            )
-                        }
                         OutlinedButton(
                             onClick = {
                                 viewModel.openChooseWeatherSourcesDialog(
@@ -443,6 +524,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -518,6 +600,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
 
     private fun initModel() {
         viewModel = ViewModelProvider(requireActivity())[MainActivityViewModel::class.java]
+        inlineSearch = ViewModelProvider(requireActivity())[SearchViewModel::class.java]
     }
 
     private fun initView() {

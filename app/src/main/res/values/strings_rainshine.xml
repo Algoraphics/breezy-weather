@@ -1,2 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="rainshine_map">Forecast map</string><string name="rainshine_map_unavailable">Unable to find forecast location. Try another point.</string></resources>
+<resources><string name="rainshine_map">Forecast map</string><string name="rainshine_map_unavailable">Unable to find forecast location. Try another point.</string><string name="rainshine_clear_search">Clear search</string><string name="rainshine_search_minimum">Type at least three characters</string><string name="rainshine_search_failed">Couldn't search locations. Try again.</string><string name="rainshine_search_empty">No matching locations</string></resources>

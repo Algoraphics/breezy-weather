@@ -21,6 +21,9 @@ import androidx.lifecycle.viewModelScope
 import breezyweather.domain.location.model.Location
 import breezyweather.domain.location.model.LocationAddressInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.breezyweather.BreezyWeather
@@ -30,6 +33,7 @@ import org.breezyweather.common.extensions.launchIO
 import org.breezyweather.common.source.LocationSearchSource
 import org.breezyweather.common.utils.helpers.SnackbarHelper
 import org.breezyweather.ui.main.utils.RefreshErrorType
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @HiltViewModel
@@ -52,14 +56,42 @@ class SearchViewModel @Inject constructor(
     private val _isLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
     private val mRepository: SearchActivityRepository = repository
+    private val queryGeneration = AtomicLong()
+    private var pendingQuery: Job? = null
+    private val selectionGeneration = AtomicLong()
+    private var pendingSelection: Job? = null
 
-    fun requestLocationList(str: String) {
+    // Explicit submits can still use the user's selected source. Inline autocomplete
+    // passes Open-Meteo, rather than auto-querying sources such as public Nominatim.
+    fun requestLocationList(str: String) = updateQuery(str, locationSearchSource.value, immediate = true)
+
+    fun updateQuery(str: String, sourceId: String = "openmeteo", immediate: Boolean = false) {
+        val generation = queryGeneration.incrementAndGet()
+        pendingQuery?.cancel()
         mRepository.cancel()
+        val query = str.trim()
+        // Three characters avoids issuing a remote autocomplete request for each
+        // initial keystroke. An explicit search can still submit a shorter query.
+        if (query.isEmpty() || (!immediate && query.length < 3)) {
+            _listResource.value = Pair(emptyList(), LoadableLocationStatus.SUCCESS)
+            return
+        }
+        _listResource.value = Pair(emptyList(), LoadableLocationStatus.LOADING)
+        pendingQuery = viewModelScope.launch {
+            if (!immediate) delay(350L)
+            if (queryGeneration.get() == generation) executeSearch(query, sourceId, generation)
+        }
+    }
+
+    private fun executeSearch(query: String, sourceId: String, generation: Long) {
         mRepository.searchLocationList(
             getApplication(),
-            str.trim(),
-            locationSearchSource.value
+            query,
+            sourceId
         ) { result: Pair<List<LocationAddressInfo>?, RefreshErrorType?>?, _: Boolean ->
+            // Cancelled providers can still deliver a late callback. Never display an
+            // outdated result, or allow its error to overwrite a newer request.
+            if (queryGeneration.get() != generation) return@searchLocationList
             result?.second?.let { msg ->
                 msg.showDialogAction?.let { showDialogAction ->
                     SnackbarHelper.showSnackbar(
@@ -96,7 +128,19 @@ class SearchViewModel @Inject constructor(
                 }
             }
         }
-        _listResource.value = Pair(emptyList(), LoadableLocationStatus.LOADING)
+    }
+
+    fun clearSearch() {
+        queryGeneration.incrementAndGet()
+        pendingQuery?.cancel()
+        pendingQuery = null
+        mRepository.cancel()
+        selectionGeneration.incrementAndGet()
+        pendingSelection?.cancel()
+        pendingSelection = null
+        _selectedLocation.value = null
+        _isLoading.value = false
+        _listResource.value = Pair(emptyList(), LoadableLocationStatus.SUCCESS)
     }
 
     fun setEnabledSource(locSearchSource: String) {
@@ -110,20 +154,24 @@ class SearchViewModel @Inject constructor(
     ) {
         if (_isLoading.value || _selectedLocation.value != null) return
         _isLoading.value = true
-        viewModelScope.launchIO {
+        val generation = selectionGeneration.incrementAndGet()
+        pendingSelection = viewModelScope.launchIO {
             try {
-                _selectedLocation.value = mRepository.getLocationWithAppliedPreference(
+                val selected = mRepository.getLocationWithAppliedPreference(
                     mRepository.getLocationWithDisambiguatedCountryCode(location, locationSearchSource, getApplication()),
                     getApplication()
                 )
+                if (selectionGeneration.get() == generation) _selectedLocation.value = selected
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    SnackbarHelper.showSnackbar((getApplication() as Application).getString(org.breezyweather.R.string.rainshine_map_unavailable))
+                    if (selectionGeneration.get() == generation) {
+                        SnackbarHelper.showSnackbar((getApplication() as Application).getString(org.breezyweather.R.string.rainshine_map_unavailable))
+                    }
                 }
             } finally {
-                _isLoading.value = false
+                if (selectionGeneration.get() == generation) _isLoading.value = false
             }
         }
     }
@@ -137,7 +185,7 @@ class SearchViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        clearSearch()
         super.onCleared()
-        mRepository.cancel()
     }
 }
