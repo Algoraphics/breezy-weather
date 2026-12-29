@@ -72,17 +72,17 @@ class SettingsManager private constructor(
             "&sun" +
             "&moon"
         const val DEFAULT_DAILY_TREND_DISPLAY = "temperature" +
-            "&air_quality" +
             "&wind" +
-            "&uv_index" +
             "&precipitation" +
+            "&air_quality" +
+            "&uv_index" +
             "&sunshine" +
             "&feels_like"
         const val DEFAULT_HOURLY_TREND_DISPLAY = "temperature" +
-            "&air_quality" +
             "&wind" +
-            "&uv_index" +
             "&precipitation" +
+            "&air_quality" +
+            "&uv_index" +
             "&feels_like" +
             "&humidity" +
             "&pressure" +

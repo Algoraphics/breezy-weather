@@ -13,6 +13,8 @@ Preview 2 compiled, passed the map smoke test, signature verification and Androi
 
 - [ ] **Correct the launcher app label.** *(Staged on rainshine-next; build not requested yet.)* The Android home-screen icon is still labeled “Weather”. Set the launcher activity label to exactly “Rainshine weather”, without changing the stable package ID or confusing it with the original Breezy installation.
 
+- [ ] **Trend card defaults and tab shape.** *(Staged on rainshine-next; no build requested.)* Default daily and hourly tabs to Conditions, Wind, Precipitation, then remaining tabs. Preserve custom user-configured ordering. Selected tabs keep the same connected shape as unselected tabs; only selection color changes.
+
 ## 2. Everyday location-flow improvements
 
 - [x] **Make provider selection automatic by default.** *(Implemented in preview 2; verify on Ethan's phone.)* No custom forecast source dialog every time a location is added or visited. Use an app-wide preference or sensible location-based automatic choice; fall back transparently when the preferred source cannot serve a point. Decide whether per-location overrides remain available in advanced settings.

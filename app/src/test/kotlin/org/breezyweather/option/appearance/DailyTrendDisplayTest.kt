@@ -26,6 +26,25 @@ import org.junit.jupiter.api.Test
 
 class DailyTrendDisplayTest {
     @Test
+    fun defaultOrderStartsWithConditionsWindPrecipitation() = runTest {
+        DailyTrendDisplay.toDailyTrendDisplayList(null).take(3) shouldBe listOf(
+            DailyTrendDisplay.TAG_TEMPERATURE,
+            DailyTrendDisplay.TAG_WIND,
+            DailyTrendDisplay.TAG_PRECIPITATION
+        )
+        val hourly = org.breezyweather.common.options.appearance.HourlyTrendDisplay.toHourlyTrendDisplayList(null)
+        hourly.take(3) shouldBe listOf(
+            org.breezyweather.common.options.appearance.HourlyTrendDisplay.TAG_TEMPERATURE,
+            org.breezyweather.common.options.appearance.HourlyTrendDisplay.TAG_WIND,
+            org.breezyweather.common.options.appearance.HourlyTrendDisplay.TAG_PRECIPITATION
+        )
+        org.breezyweather.domain.settings.SettingsManager.DEFAULT_DAILY_TREND_DISPLAY.split("&").take(3) shouldBe
+            listOf("temperature", "wind", "precipitation")
+        org.breezyweather.domain.settings.SettingsManager.DEFAULT_HOURLY_TREND_DISPLAY.split("&").take(3) shouldBe
+            listOf("temperature", "wind", "precipitation")
+    }
+
+    @Test
     fun toDailyTrendDisplayList() = runTest {
         val value = "temperature&air_quality&wind&uv_index&precipitation&sunshine&feels_like"
         val list = DailyTrendDisplay.toDailyTrendDisplayList(value)

@@ -27,10 +27,10 @@ enum class DailyTrendDisplay(
 ) : BaseEnum {
 
     TAG_TEMPERATURE("temperature", R.string.conditions),
-    TAG_AIR_QUALITY("air_quality", R.string.air_quality),
     TAG_WIND("wind", R.string.wind),
-    TAG_UV_INDEX("uv_index", R.string.uv_index),
     TAG_PRECIPITATION("precipitation", R.string.precipitation),
+    TAG_AIR_QUALITY("air_quality", R.string.air_quality),
+    TAG_UV_INDEX("uv_index", R.string.uv_index),
     TAG_SUNSHINE("sunshine", R.string.sunshine),
     TAG_FEELS_LIKE("feels_like", R.string.temperature_feels_like),
     ;
