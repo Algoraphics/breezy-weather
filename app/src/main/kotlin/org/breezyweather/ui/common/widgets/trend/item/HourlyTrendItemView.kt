@@ -108,7 +108,7 @@ class HourlyTrendItemView @JvmOverloads constructor(
 
         y = overviewRows.measureTop(y)
         // margin bottom.
-        val marginBottom = context.dpToPx(TrendRecyclerView.ITEM_MARGIN_BOTTOM_DIP.toFloat())
+        val marginBottom = overviewRows.bottomMargin(context.dpToPx(TrendRecyclerView.ITEM_MARGIN_BOTTOM_DIP.toFloat()))
         val overviewBottom = overviewRows.measureBottom(height, marginBottom)
 
         // chartItem item view.

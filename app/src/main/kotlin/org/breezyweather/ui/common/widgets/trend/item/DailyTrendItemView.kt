@@ -133,7 +133,7 @@ class DailyTrendItemView @JvmOverloads constructor(
         var consumedHeight: Float = y
 
         // margin bottom.
-        val marginBottom = context.dpToPx(TrendRecyclerView.ITEM_MARGIN_BOTTOM_DIP.toFloat())
+        val marginBottom = overviewRows.bottomMargin(context.dpToPx(TrendRecyclerView.ITEM_MARGIN_BOTTOM_DIP.toFloat()))
         consumedHeight += marginBottom + overviewRows.measureBottom(height, marginBottom)
 
         // night icon.

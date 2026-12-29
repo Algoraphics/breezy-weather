@@ -28,6 +28,7 @@ internal class ForecastOverviewRows(private val context: Context) {
     private var arrowTop = 0f
 
     companion object {
+        private const val BOTTOM_PADDING_REDUCTION_DP = 8f
         private fun textPaint(context: Context) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
             textSize = (context.dpToPx(12f) * context.fontScaleToApply).toFloat()
@@ -40,7 +41,8 @@ internal class ForecastOverviewRows(private val context: Context) {
             val metrics = textPaint(context).fontMetrics
             val extra = 3 * (metrics.bottom - metrics.top) +
                 4 * context.dpToPx(2f) + context.dpToPx(16f).toInt()
-            return context.resources.getDimensionPixelSize(baseHeightRes) + ceil(extra).toInt()
+            return context.resources.getDimensionPixelSize(baseHeightRes) + ceil(extra).toInt() -
+                context.dpToPx(BOTTOM_PADDING_REDUCTION_DP).toInt()
         }
     }
 
@@ -50,6 +52,12 @@ internal class ForecastOverviewRows(private val context: Context) {
         this.chance = chance
         this.speed = speed
         this.arrow = arrow?.apply { setBounds(0, 0, arrowSize, arrowSize) }
+    }
+
+    fun bottomMargin(originalMargin: Float): Float = if (enabled) {
+        (originalMargin - context.dpToPx(BOTTOM_PADDING_REDUCTION_DP)).coerceAtLeast(0f)
+    } else {
+        originalMargin
     }
 
     fun measureTop(startY: Float): Float {
