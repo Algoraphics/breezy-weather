@@ -29,6 +29,7 @@ import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.ui.common.widgets.trend.TrendLayoutManager
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
+import org.breezyweather.ui.common.widgets.trend.item.ForecastOverviewRows
 import org.breezyweather.ui.main.adapters.trend.DailyTrendAdapter
 import org.breezyweather.ui.theme.ThemeManager
 import org.breezyweather.ui.theme.resource.providers.ResourceProvider
@@ -40,6 +41,9 @@ class DailyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
     private val trendRecyclerView: TrendRecyclerView = itemView.findViewById(R.id.daily_block_trendRecyclerView)
 
     init {
+        trendRecyclerView.layoutParams = trendRecyclerView.layoutParams.apply {
+            height = ForecastOverviewRows.expandedHeight(itemView.context, R.dimen.daily_trend_item_height)
+        }
         trendRecyclerView.setHasFixedSize(true)
     }
 

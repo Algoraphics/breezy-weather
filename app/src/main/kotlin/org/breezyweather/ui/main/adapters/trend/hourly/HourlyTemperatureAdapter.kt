@@ -218,6 +218,9 @@ class HourlyTemperatureAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_trend_hourly, parent, false)
+        if (combinedOverview) {
+            view.layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+        }
         return ViewHolder(view)
     }
 

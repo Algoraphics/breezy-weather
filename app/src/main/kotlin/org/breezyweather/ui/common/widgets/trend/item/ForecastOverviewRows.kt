@@ -11,13 +11,10 @@ import org.breezyweather.R
 import org.breezyweather.common.extensions.dpToPx
 import org.breezyweather.common.extensions.fontScaleToApply
 import org.breezyweather.common.extensions.getTypefaceFromTextAppearance
+import kotlin.math.ceil
 
 internal class ForecastOverviewRows(private val context: Context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        textSize = (context.dpToPx(12f) * context.fontScaleToApply).toFloat()
-        typeface = context.getTypefaceFromTextAppearance(R.style.content_text)
-    }
+    private val paint = textPaint(context)
     private val gap = context.dpToPx(2f)
     private val arrowSize = context.dpToPx(16f).toInt()
     private var enabled = false
@@ -29,6 +26,23 @@ internal class ForecastOverviewRows(private val context: Context) {
     private var chanceBaseline = 0f
     private var windBaseline = 0f
     private var arrowTop = 0f
+
+    companion object {
+        private fun textPaint(context: Context) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = (context.dpToPx(12f) * context.fontScaleToApply).toFloat()
+            typeface = context.getTypefaceFromTextAppearance(R.style.content_text)
+        }
+
+        // Reserve the full new row height in addition to the original trend item.
+        // The same font metrics, arrow and gaps are used by measureTop/measureBottom.
+        fun expandedHeight(context: Context, baseHeightRes: Int): Int {
+            val metrics = textPaint(context).fontMetrics
+            val extra = 3 * (metrics.bottom - metrics.top) +
+                4 * context.dpToPx(2f) + context.dpToPx(16f).toInt()
+            return context.resources.getDimensionPixelSize(baseHeightRes) + ceil(extra).toInt()
+        }
+    }
 
     fun set(amount: String, chance: String, speed: String, arrow: Drawable?) {
         enabled = true
