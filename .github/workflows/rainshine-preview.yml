@@ -6,6 +6,7 @@ on:
     paths-ignore: ['**.md']
 permissions:
   contents: write
+  statuses: write
 concurrency:
   group: rainshine-preview-${{ github.ref }}
   cancel-in-progress: true
@@ -13,7 +14,9 @@ jobs:
   build:
     if: github.repository_owner == 'Algoraphics'
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 55
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -28,22 +31,63 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
       - name: Test map
         run: node rainshine/tests/map-smoke.cjs
-      - name: Build standalone Rainshine debug APK
-        run: ./gradlew assembleBasicDebug --no-daemon
-      - name: Prepare APK
+      - name: Boot install-test emulator
+        run: bash rainshine/tests/emulator-start.sh
+      - name: Test old APK alongside stock Breezy
+        run: |
+          mkdir -p /tmp/rainshine-old
+          gh release download v6.2.3 -R breezy-weather/breezy-weather --pattern breezy-weather-v6.2.3_standard.apk --dir /tmp/rainshine-old
+          gh release download rainshine-preview-37728b88f5-52581386598 --pattern Rainshine-preview.apk --dir /tmp/rainshine-old
+          echo '186c76c6946b66f974cdb3858981d93ac9755e993934429894d1f0ca4760a3ee  /tmp/rainshine-old/breezy-weather-v6.2.3_standard.apk' | sha256sum -c
+          echo 'ec724f4bddb5ce4d109b546008f343f1721d296e42745596e6fb394d3fcec630  /tmp/rainshine-old/Rainshine-preview.apk' | sha256sum -c
+          adb install /tmp/rainshine-old/breezy-weather-v6.2.3_standard.apk
+          result="$(adb install /tmp/rainshine-old/Rainshine-preview.apk 2>&1 || true)"
+          printf '%s\n' "$result"
+          summary="$(printf '%s' "$result" | tr '\n' ' ' | cut -c1-130)"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=rainshine/old-install -f "description=$summary" -f "target_url=https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Build smaller release APKs
+        run: ./gradlew assembleBasicRelease --no-daemon
+      - name: Align, sign and verify APKs
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/basic/debug/app-basic-universal-debug.apk dist/Rainshine-preview.apk
-          sha256sum dist/Rainshine-preview.apk > dist/SHA256SUMS
-      - name: Upload APK artifact
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          TOOLS="$SDK/build-tools/37.0.0"
+          KEY="$RUNNER_TEMP/rainshine-preview.jks"
+          PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$KEY" -storepass "$PASS" -keypass "$PASS" -alias preview -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Rainshine Preview" -storetype PKCS12
+          for abi in universal arm64-v8a; do
+            src="app/build/outputs/apk/basic/release/app-basic-$abi-release-unsigned.apk"
+            [ -f "$src" ] || { ls app/build/outputs/apk/basic/release; exit 1; }
+            "$TOOLS/zipalign" -P 16 -f 4 "$src" "$RUNNER_TEMP/aligned-$abi.apk"
+            "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias preview --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out "dist/Rainshine-$abi-preview.apk" "$RUNNER_TEMP/aligned-$abi.apk"
+            "$TOOLS/apksigner" verify --verbose --print-certs "dist/Rainshine-$abi-preview.apk"
+            "$TOOLS/zipalign" -P 16 -c 4 "dist/Rainshine-$abi-preview.apk"
+            "$TOOLS/aapt" dump badging "dist/Rainshine-$abi-preview.apk" | head -15 || true
+          done
+          rm -f "$KEY" "$RUNNER_TEMP"/aligned-*.apk
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+      - name: Install release alongside original Breezy and launch
+        run: |
+          result="$(adb install dist/Rainshine-universal-preview.apk 2>&1)" || {
+            printf '%s\n' "$result"
+            summary="$(printf '%s' "$result" | tr '\n' ' ' | cut -c1-130)"
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=failure -f context=rainshine/new-install -f "description=$summary"
+            exit 1
+          }
+          printf '%s\n' "$result"
+          adb shell pm path org.breezyweather
+          adb shell pm path com.ethanrabb.weather
+          adb shell am start -W -n com.ethanrabb.weather/org.breezyweather.ui.main.MainActivity
+          sleep 8
+          adb shell pidof com.ethanrabb.weather
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=rainshine/new-install -f description="Installed and launched on API 35 alongside stock Breezy" -f "target_url=https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Upload validated APKs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Rainshine-preview
+          name: Rainshine-preview-validated
           path: dist/
-      - name: Publish preview APK
+      - name: Publish preview APKs
         if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           tag="rainshine-preview-${GITHUB_SHA:0:10}-${GITHUB_RUN_ID}"
-          gh release create "$tag" dist/Rainshine-preview.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "Rainshine preview" --notes "Experimental debug-signed APK. Install alongside Breezy. Debug signing can change between runs; uninstall the previous preview if Android refuses an update."
+          gh release create "$tag" dist/*.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "Rainshine install-tested preview" --notes "Release-mode preview APK with temporary signing certificate. Signature, ZIP alignment, and universal APK install/launch beside original Breezy verified on an Android 15 emulator. ARM64 variant is smaller for most modern phones. Preview signing can change between builds; this is not the permanent signing key."
