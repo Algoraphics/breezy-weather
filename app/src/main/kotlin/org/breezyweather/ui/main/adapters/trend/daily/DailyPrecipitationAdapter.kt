@@ -30,6 +30,8 @@ import org.breezyweather.common.extensions.formatMeasure
 import org.breezyweather.common.extensions.formatValue
 import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.common.options.appearance.DetailScreen
+import org.breezyweather.domain.weather.model.fullDayPrecipitation
+import org.breezyweather.domain.weather.model.hasCompletePrecipitation
 import org.breezyweather.domain.weather.model.getHalfDayPrecipitationColor
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.chart.DoubleHistogramView
@@ -37,6 +39,7 @@ import org.breezyweather.ui.theme.resource.ResourceHelper
 import org.breezyweather.ui.theme.resource.providers.ResourceProvider
 import org.breezyweather.unit.formatting.UnitWidth
 import org.breezyweather.unit.precipitation.Precipitation.Companion.millimeters
+import org.breezyweather.unit.precipitation.Precipitation.Companion.micrometers
 
 /**
  * Daily precipitation adapter.
@@ -47,13 +50,13 @@ class DailyPrecipitationAdapter(
     provider: ResourceProvider,
 ) : AbsDailyTrendAdapter(activity, location) {
     private val mResourceProvider: ResourceProvider = provider
-    private var mHighestPrecipitation = Precipitation.PRECIPITATION_HALF_DAY_HEAVY.millimeters.inMicrometers.toFloat()
+    private var mHighestPrecipitation = (2 * Precipitation.PRECIPITATION_HALF_DAY_HEAVY).millimeters.inMicrometers.toFloat()
 
     inner class ViewHolder(itemView: View) : AbsDailyTrendAdapter.ViewHolder(itemView) {
         private val mDoubleHistogramView: DoubleHistogramView
 
         init {
-            mDoubleHistogramView = DoubleHistogramView(itemView.context)
+            mDoubleHistogramView = DoubleHistogramView(itemView.context).apply { singleSided = true }
             dailyItem.chartItemView = mDoubleHistogramView
         }
 
@@ -63,59 +66,41 @@ class DailyPrecipitationAdapter(
             super.onBindView(activity, location, talkBackBuilder, position)
             val weather = location.weather!!
             val daily = weather.dailyForecast[position]
-            val daytimePrecipitation = daily.day?.precipitation?.total
-            val nighttimePrecipitation = daily.night?.precipitation?.total
-            if ((daytimePrecipitation != null && daytimePrecipitation.value > 0) ||
-                (nighttimePrecipitation != null && nighttimePrecipitation.value > 0)
-            ) {
+            val total = daily.fullDayPrecipitation
+            val incomplete = total != null && !daily.hasCompletePrecipitation
+            if (total != null) {
                 talkBackBuilder.append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
-                    .append(activity.getString(R.string.daytime))
-                    .append(activity.getString(R.string.colon_separator))
-                    .append(
-                        if (daytimePrecipitation != null && daytimePrecipitation.value > 0) {
-                            daytimePrecipitation.formatMeasure(activity, unitWidth = UnitWidth.LONG)
-                        } else {
-                            activity.getString(R.string.precipitation_none)
-                        }
-                    )
-                talkBackBuilder.append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
-                    .append(activity.getString(R.string.nighttime))
-                    .append(activity.getString(R.string.colon_separator))
-                    .append(
-                        if (nighttimePrecipitation != null && nighttimePrecipitation.value > 0) {
-                            nighttimePrecipitation.formatMeasure(activity, unitWidth = UnitWidth.LONG)
-                        } else {
-                            activity.getString(R.string.precipitation_none)
-                        }
-                    )
-            } else {
-                talkBackBuilder.append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
-                    .append(activity.getString(R.string.precipitation_none))
+                    .append(total.formatMeasure(activity, unitWidth = UnitWidth.LONG))
+                if (incomplete) {
+                    talkBackBuilder.append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
+                        .append(activity.getString(R.string.rainshine_partial_day_precipitation))
+                }
             }
+            // Show one condition icon, taken from the wetter of the reported periods.
+            val dayAmount = daily.day?.precipitation?.total?.value ?: -1L
+            val nightAmount = daily.night?.precipitation?.total?.value ?: -1L
+            val period = if (nightAmount > dayAmount) daily.night else (daily.day ?: daily.night)
             dailyItem.setDayIconDrawable(
-                daily.day?.weatherCode?.let { ResourceHelper.getWeatherIcon(mResourceProvider, it, true) },
+                period?.weatherCode?.let { ResourceHelper.getWeatherIcon(mResourceProvider, it, true) },
                 missingIconVisibility = View.INVISIBLE
             )
+            dailyItem.setNightIconDrawable(null, missingIconVisibility = View.GONE)
             mDoubleHistogramView.setData(
-                daily.day?.precipitation?.total?.value?.toFloat(),
-                daily.night?.precipitation?.total?.value?.toFloat(),
-                daytimePrecipitation?.formatValue(activity),
-                nighttimePrecipitation?.formatValue(activity),
+                total?.value?.toFloat(),
+                null,
+                total?.formatValue(activity)?.let { if (incomplete) "$it+" else it },
+                null,
                 mHighestPrecipitation
             )
+            // Existing color thresholds are half-day amounts; scale them to a full day.
             mDoubleHistogramView.setLineColors(
-                daily.day?.precipitation?.getHalfDayPrecipitationColor(activity) ?: Color.TRANSPARENT,
-                daily.night?.precipitation?.getHalfDayPrecipitationColor(activity) ?: Color.TRANSPARENT,
+                total?.let { Precipitation(total = (it.value / 2).micrometers).getHalfDayPrecipitationColor(activity) }
+                    ?: Color.TRANSPARENT,
+                Color.TRANSPARENT,
                 activity.getThemeColor(com.google.android.material.R.attr.colorOutline)
             )
-            mDoubleHistogramView.setTextColors(
-                activity.getThemeColor(R.attr.colorBodyText)
-            )
-            mDoubleHistogramView.setHistogramAlphas(1f, 0.5f)
-            dailyItem.setNightIconDrawable(
-                daily.night?.weatherCode?.let { ResourceHelper.getWeatherIcon(mResourceProvider, it, false) },
-                missingIconVisibility = View.INVISIBLE
-            )
+            mDoubleHistogramView.setTextColors(activity.getThemeColor(R.attr.colorBodyText))
+            mDoubleHistogramView.setHistogramAlphas(1f, 0f)
             dailyItem.contentDescription = talkBackBuilder.toString()
             dailyItem.setOnClickListener {
                 onItemClicked(activity, location, bindingAdapterPosition, DetailScreen.TAG_PRECIPITATION)
@@ -124,18 +109,9 @@ class DailyPrecipitationAdapter(
     }
 
     init {
-        val maxDailyPrecipitation = location.weather!!.dailyForecast
-            .mapNotNull { it.day?.precipitation?.total }
-            .maxOrNull()
-        val maxNightPrecipitation = location.weather!!.dailyForecast
-            .mapNotNull { it.night?.precipitation?.total }
-            .maxOrNull()
-        if (maxDailyPrecipitation != null || maxNightPrecipitation != null) {
-            maxOf(maxDailyPrecipitation?.value ?: 0, maxNightPrecipitation?.value ?: 0)
-                .takeIf { it > mHighestPrecipitation }
-                ?.let {
-                    mHighestPrecipitation = it.toFloat()
-                }
+        val maximum = location.weather!!.dailyForecast.mapNotNull { it.fullDayPrecipitation?.value }.maxOrNull()
+        if (maximum != null && maximum > mHighestPrecipitation) {
+            mHighestPrecipitation = maximum.toFloat()
         }
     }
 
@@ -190,6 +166,6 @@ class DailyPrecipitationAdapter(
                 TrendRecyclerView.KeyLine.ContentPosition.BELOW_LINE
             )
         )*/
-        host.setData(keyLineList, mHighestPrecipitation, -mHighestPrecipitation)
+        host.setData(keyLineList, mHighestPrecipitation, 0f)
     }
 }

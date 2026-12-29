@@ -32,6 +32,7 @@ import org.breezyweather.common.extensions.formatValue
 import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.common.options.appearance.DetailScreen
 import org.breezyweather.domain.weather.model.drawableArrow
+import org.breezyweather.domain.weather.model.fullDayWind
 import org.breezyweather.domain.weather.model.getColor
 import org.breezyweather.domain.weather.model.getContentDescription
 import org.breezyweather.domain.weather.model.getGustsColor
@@ -61,24 +62,23 @@ class DailyWindAdapter(
             val talkBackBuilder = StringBuilder()
             super.onBindView(activity, location, talkBackBuilder, position)
             val daily = location.weather!!.dailyForecast[position]
+            val wind = daily.fullDayWind
 
-            if (daily.day?.wind?.isValid == true) {
+            if (wind?.isValid == true) {
                 talkBackBuilder
                     .append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
-                    .append(activity.getString(R.string.daytime))
-                    .append(activity.getString(R.string.colon_separator))
-                    .append(daily.day!!.wind!!.getContentDescription(activity, withGusts = true))
+                    .append(wind.getContentDescription(activity, withGusts = true))
             }
-            val dayWindColor = daily.day?.wind?.getColor(activity) ?: Color.TRANSPARENT
-            val dayWindGustsColor = daily.day?.wind?.getGustsColor(activity)
-            val dayIcon = daily.day?.wind?.drawableArrow?.let {
+            val dayWindColor = wind?.getColor(activity) ?: Color.TRANSPARENT
+            val dayWindGustsColor = wind?.getGustsColor(activity)
+            val dayIcon = wind?.drawableArrow?.let {
                 AppCompatResources.getDrawable(activity, it)
             }
             dayIcon?.colorFilter = PorterDuffColorFilter(dayWindColor, PorterDuff.Mode.SRC_ATOP)
             dailyItem.setDayIconDrawable(dayIcon, missingIconVisibility = View.INVISIBLE)
 
-            val daySpeed = daily.day?.wind?.speed
-            val dayGusts = daily.day?.wind?.gusts
+            val daySpeed = wind?.speed
+            val dayGusts = wind?.gusts
             val dayGustsStr = when {
                 dayGusts != null && daySpeed != null && dayGusts > daySpeed -> dayGusts.formatValue(activity)
                 mHasNotableDayGusts -> "" // Reserve space so texts stay aligned across the trend
@@ -116,14 +116,14 @@ class DailyWindAdapter(
 
     init {
         (location.weather!!.dailyForecast
-            .flatMap { listOfNotNull(it.day?.wind?.speed?.value, it.day?.wind?.gusts?.value) }
+            .flatMap { listOfNotNull(it.fullDayWind?.speed?.value, it.fullDayWind?.gusts?.value) }
             .maxOrNull() ?: 0L).let {
             if (it > mHighestWindSpeed) mHighestWindSpeed = it.toFloat()
         }
         mHasNotableDayGusts = location.weather!!.dailyForecast.any {
-            it.day?.wind?.speed != null &&
-                it.day?.wind?.gusts != null &&
-                it.day!!.wind!!.gusts!! > it.day!!.wind!!.speed!!
+            it.fullDayWind?.let { wind ->
+                wind.speed != null && wind.gusts != null && wind.gusts!! > wind.speed!!
+            } == true
         }
 
     }
@@ -140,7 +140,7 @@ class DailyWindAdapter(
     override fun getItemCount() = location.weather!!.dailyForecast.size
 
     override fun isValid(location: Location) = location.weather!!.dailyForecast.any {
-        it.day?.wind?.speed != null
+        it.fullDayWind?.speed != null
     }
 
     override fun getDisplayName(context: Context) = context.getString(R.string.tag_wind)

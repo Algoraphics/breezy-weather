@@ -122,18 +122,4 @@
         tools:text="Feels like 18°"
         tools:ignore="RelativeOverlap,RtlHardcoded" />
 
-    <TextView
-        android:id="@+id/container_main_header_temperature_range"
-        android:textStyle="bold"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:maxLines="1"
-        android:ellipsize="end"
-        android:textFontWeight="300"
-        android:textAppearance="?attr/textAppearanceTitleMedium"
-        android:textColor="?attr/colorSurfaceInverse"
-        tools:text="Day: 30° • Night: 14°"
-        tools:ignore="RelativeOverlap,RtlHardcoded" />
-
 </LinearLayout>

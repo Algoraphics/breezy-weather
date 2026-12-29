@@ -15,6 +15,8 @@ Preview 2 compiled, passed the map smoke test, signature verification and Androi
 
 - [ ] **Trend card defaults and tab shape.** *(Staged on rainshine-next; no build requested.)* Default daily and hourly tabs to Conditions, Wind, Precipitation, then remaining tabs. Preserve custom user-configured ordering. Selected tabs keep the same connected shape as unselected tabs; only selection color changes.
 
+- [ ] **Full-day forecast summaries and header feels-like.** *(Staged; build not requested.)* Use reported day and night together rather than a waking-hours window: daily wind is strongest sustained speed and gust across both periods, daily precipitation is one sum with partial-data indication, preserve detailed hourly weather and daily high/low. Remove header day/night temperature range and always display available current feels-like beneath current temperature, even when the same.
+
 ## 2. Everyday location-flow improvements
 
 - [x] **Make provider selection automatic by default.** *(Implemented in preview 2; verify on Ethan's phone.)* No custom forecast source dialog every time a location is added or visited. Use an app-wide preference or sensible location-based automatic choice; fall back transparently when the preferred source cannot serve a point. Decide whether per-location overrides remain available in advanced settings.

@@ -19,6 +19,8 @@ package org.breezyweather.domain.weather.model
 import android.content.Context
 import breezyweather.domain.location.model.Location
 import breezyweather.domain.weather.model.Daily
+import breezyweather.domain.weather.model.Wind
+import org.breezyweather.unit.precipitation.Precipitation.Companion.micrometers
 import org.breezyweather.R
 import org.breezyweather.common.extensions.capitalize
 import org.breezyweather.common.extensions.currentLocale
@@ -134,3 +136,26 @@ fun Daily.getTrendFeelsLikeTemperature(context: Context, temperatureUnit: Temper
             unitWidth = org.breezyweather.unit.formatting.UnitWidth.NARROW
         )
 }
+
+/** Sum the two reported forecast periods; absence is not equivalent to zero. */
+val Daily.fullDayPrecipitation: org.breezyweather.unit.precipitation.Precipitation?
+    get() {
+        val amounts = listOfNotNull(day?.precipitation?.total, night?.precipitation?.total)
+        return if (amounts.isEmpty()) null else amounts.sumOf { it.value }.micrometers
+    }
+
+val Daily.hasCompletePrecipitation: Boolean
+    get() = day?.precipitation?.total != null && night?.precipitation?.total != null
+
+/** Highest reported sustained wind and gust across day and night. Direction is from peak sustained wind. */
+val Daily.fullDayWind: Wind?
+    get() {
+        val winds = listOfNotNull(day?.wind, night?.wind)
+        val peak = winds.filter { it.speed != null }.maxByOrNull { it.speed!!.value }
+        val gust = winds.mapNotNull { it.gusts }.maxOrNull()
+        return if (peak == null && gust == null) null else Wind(
+            degree = peak?.degree,
+            speed = peak?.speed,
+            gusts = gust
+        )
+    }

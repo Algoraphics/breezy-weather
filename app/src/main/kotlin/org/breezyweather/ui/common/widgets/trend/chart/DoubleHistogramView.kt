@@ -143,7 +143,7 @@ class DoubleHistogramView @JvmOverloads constructor(
             ) {
                 drawLowSecondaryHistogram(canvas)
             }
-            if (mHighHistogramValue != null && mHighHistogramValue != 0f && mHighHistogramValueStr != null) {
+            if (mHighHistogramValue != null && (mHighHistogramValue != 0f || singleSided) && mHighHistogramValueStr != null) {
                 drawHighHistogram(canvas)
             }
             if (mLowHistogramValue != null && mLowHistogramValue != 0f && mLowHistogramValueStr != null) {

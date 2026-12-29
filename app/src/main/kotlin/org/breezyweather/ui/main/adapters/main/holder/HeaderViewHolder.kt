@@ -32,7 +32,6 @@ import org.breezyweather.R
 import org.breezyweather.common.extensions.currentLocale
 import org.breezyweather.common.extensions.formatMeasure
 import org.breezyweather.domain.settings.SettingsManager
-import org.breezyweather.domain.weather.model.getTemperatureRangeSummary
 import org.breezyweather.ui.common.widgets.NumberAnimTextView
 import org.breezyweather.ui.main.widgets.TextRelativeClock
 import org.breezyweather.ui.theme.resource.providers.ResourceProvider
@@ -52,7 +51,6 @@ class HeaderViewHolder(parent: ViewGroup) : AbstractMainViewHolder(
     private val mTemperatureUnitView: TextView = itemView.findViewById(R.id.container_main_header_temperature_unit)
     private val mWeatherText: TextView = itemView.findViewById(R.id.container_main_header_weather_condition_description)
     private val mFeelsLike: TextView = itemView.findViewById(R.id.container_main_header_feels_like)
-    private val mTemperatureRange: TextView = itemView.findViewById(R.id.container_main_header_temperature_range)
     private var mTemperatureFrom = 0
     private var mTemperatureTo = 0
 
@@ -107,40 +105,28 @@ class HeaderViewHolder(parent: ViewGroup) : AbstractMainViewHolder(
                 mTemperatureContainer.visibility = View.GONE
             }
             current.temperature?.feelsLikeTemperature?.let { feelsLike ->
-                if (current.temperature!!.temperature?.toDouble(temperatureUnit)?.roundToInt() !=
-                    feelsLike.toDouble(temperatureUnit).roundToInt()
-                ) {
-                    mFeelsLike.visibility = View.VISIBLE
-                    mFeelsLike.text = context.getString(
-                        R.string.temperature_feels_like_with_unit,
-                        feelsLike.formatMeasure(
-                            context,
-                            temperatureUnit,
-                            valueWidth = UnitWidth.NARROW,
-                            unitWidth = UnitWidth.NARROW
-                        )
+                mFeelsLike.visibility = View.VISIBLE
+                mFeelsLike.text = context.getString(
+                    R.string.temperature_feels_like_with_unit,
+                    feelsLike.formatMeasure(
+                        context,
+                        temperatureUnit,
+                        valueWidth = UnitWidth.NARROW,
+                        unitWidth = UnitWidth.NARROW
                     )
-                    mFeelsLike.contentDescription = context.getString(R.string.temperature_feels_like) +
-                        context.getString(R.string.colon_separator) +
-                        feelsLike.formatMeasure(
-                            context,
-                            temperatureUnit,
-                            unitWidth = UnitWidth.LONG
-                        )
-                } else {
-                    mFeelsLike.visibility = View.GONE
-                }
+                )
+                mFeelsLike.contentDescription = context.getString(R.string.temperature_feels_like) +
+                    context.getString(R.string.colon_separator) +
+                    feelsLike.formatMeasure(
+                        context,
+                        temperatureUnit,
+                        unitWidth = UnitWidth.LONG
+                    )
             } ?: run {
                 mFeelsLike.visibility = View.GONE
             }
-        }
-
-        location.weather!!.getTemperatureRangeSummary(context, location, temperatureUnit)?.let {
-            mTemperatureRange.visibility = View.VISIBLE
-            mTemperatureRange.text = it.first
-            mTemperatureRange.contentDescription = it.second
         } ?: run {
-            mTemperatureRange.visibility = View.GONE
+            mFeelsLike.visibility = View.GONE
         }
     }
 
