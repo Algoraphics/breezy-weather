@@ -25,13 +25,15 @@ Prioritized design list for Rainshine, a personal Android fork of Breezy Weather
 
 ## 4. Larger experience redesign and optional map layers
 
+- [ ] **Map controls and rotation.** Put a recenter/current-location button and compass in the bottom-right map control area; support deliberate two-finger map rotation during panning, reset north-up with the compass, preserve pinch zoom, and avoid interfering with Android navigation and accessibility. Assess Leaflet rotation support or a native map renderer before implementing.
+
 - [ ] **Gesture-first navigation (design discussion).** Consider swiping left/right from the main weather view to reveal the map/favorites panels instead of switching saved locations. Still provide visible map/favorites affordances for discoverability, accessibility and non-gesture use. Preserve normal vertical scrolling, respect Android system edge/back gestures, and avoid conflicts with horizontal chart gestures. Prototype transitions and decide which side opens which panel before changing default navigation.
 - [ ] **Weather map layers (design discussion).** Keep the base map useful and fast by default. Start with an optional observed precipitation/radar layer; provide a legend, timestamp and obvious on/off toggle. Fetch only when visible/enabled, keep the forecast-point picker responsive, and only animate if intentionally requested. Add forecast precipitation as a separately labeled layer later if useful; never confuse predicted rain with observed radar. Consider wind/temperature or other overlays only after the first layer proves useful. Identify genuinely free/keyless sources, data constraints, coverage and caching requirements before implementation.
 
 ## Delivery / routine use
 
 - [x] First signed preview installed on Ethan's phone (December 29, 2026). Validate live forecast source and exact-coordinate behavior during testing; app-wide default and missing-key handling remain follow-up work.
-- [ ] Establish a stable private APK signing key and verify in-place updates preserve favorites/settings before relying on it routinely. Continue publishing smaller ARM64 and universal variants where appropriate.
+- [ ] Establish a stable private APK signing key after Ethan returns home (temporary signing accepted during testing) and verify in-place updates preserve favorites/settings before relying on it routinely. Continue publishing smaller ARM64 and universal variants where appropriate.
 
 ## Design principles
 

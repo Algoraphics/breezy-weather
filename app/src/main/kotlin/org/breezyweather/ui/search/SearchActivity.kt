@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +83,6 @@ import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.sources.SourceManager
 import org.breezyweather.ui.common.composables.AlertDialogLink
 import org.breezyweather.ui.common.composables.AlertDialogNoPadding
-import org.breezyweather.ui.common.composables.SecondarySourcesPreference
 import org.breezyweather.ui.common.widgets.Material3ExpressiveCardListItem
 import org.breezyweather.ui.common.widgets.Material3Scaffold
 import org.breezyweather.ui.common.widgets.Material3SearchBarInputField
@@ -116,8 +116,10 @@ class SearchActivity : BreezyActivity() {
         val context = LocalContext.current
         val dialogLinkOpenState = remember { mutableStateOf(false) }
         val dialogLocationSearchSourceOpenState = viewModel.dialogLocationSearchSourceOpenState.collectAsState()
-        val dialogLocationSourcesOpenState = viewModel.dialogLocationSourcesOpenState.collectAsState()
         val selectedLocation = viewModel.selectedLocation.collectAsState()
+        LaunchedEffect(selectedLocation.value) {
+            selectedLocation.value?.let { finishSelf(it) }
+        }
         val isLoading = viewModel.isLoading.collectAsState()
         var text by rememberSaveable { mutableStateOf("") }
         var latestTextSearch by rememberSaveable { mutableStateOf("") }
@@ -208,18 +210,6 @@ class SearchActivity : BreezyActivity() {
                                     }
                                 )
                             }
-                        }
-                        if (dialogLocationSourcesOpenState.value && selectedLocation.value != null) {
-                            SecondarySourcesPreference(
-                                sourceManager = sourceManager,
-                                location = selectedLocation.value!!,
-                                onClose = { location: Location? ->
-                                    if (location != null) {
-                                        finishSelf(location)
-                                    }
-                                    viewModel.closeDialogLocationSources()
-                                }
-                            )
                         }
                     } else {
                         Column(

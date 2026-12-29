@@ -41,7 +41,7 @@ import org.breezyweather.common.extensions.hasPermission
 import org.breezyweather.common.extensions.launchIO
 import org.breezyweather.common.source.RefreshError
 import org.breezyweather.common.utils.helpers.SnackbarHelper
-import org.breezyweather.domain.location.model.applyDefaultPreset
+import org.breezyweather.domain.location.model.applyPreferredForecastSource
 import org.breezyweather.domain.location.model.isCloseTo
 import org.breezyweather.domain.settings.CurrentLocationStore
 import org.breezyweather.domain.settings.SettingsManager
@@ -577,14 +577,14 @@ class MainActivityViewModel @Inject constructor(
                         context
                     )
                     if (locationWithInfo.hasValidCountryCode) {
-                        openChooseWeatherSourcesDialog(
-                            locationWithInfo
-                                .copy(
-                                    // Allows the user to select a one-time address lookup source
-                                    needsGeocodeRefresh = true
-                                )
-                                .applyDefaultPreset(sourceManager)
-                        )
+                        val configuredLocation = locationWithInfo.copy(needsGeocodeRefresh = true)
+                            .applyPreferredForecastSource(context, sourceManager)
+                        val added = addLocation(configuredLocation, context = context)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            SnackbarHelper.showSnackbar(context.getString(
+                                if (added) R.string.location_message_added else R.string.location_message_already_exists
+                            ))
+                        }
                     } else if (exactPoint) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                             SnackbarHelper.showSnackbar(context.getString(R.string.rainshine_map_unavailable))

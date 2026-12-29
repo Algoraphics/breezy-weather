@@ -23,6 +23,7 @@ import breezyweather.domain.source.SourceFeature
 import com.google.maps.android.SphericalUtil
 import com.google.maps.android.model.LatLng
 import org.breezyweather.R
+import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.domain.weather.model.getRiseProgress
 import org.breezyweather.sources.SourceManager
 
@@ -69,6 +70,31 @@ fun Location.applyDefaultPreset(sourceManager: SourceManager): Location {
         normalsSource = sourceManager.getBestSourceForFeatureOrDefault(this, SourceFeature.NORMALS)?.id,
         reverseGeocodingSource = sourceManager
             .getBestSourceForFeatureOrDefault(this, SourceFeature.REVERSE_GEOCODING)?.id
+    )
+}
+
+/**
+ * The app-wide preferred source applies equally to text and map selection.
+ * If unavailable or not configured, retain the automatic location preset.
+ */
+fun Location.applyPreferredForecastSource(context: Context, sourceManager: SourceManager): Location {
+    val automatic = applyDefaultPreset(sourceManager)
+    val preferredId = SettingsManager.getInstance(context).defaultForecastSource
+    if (preferredId == "auto") return automatic
+    val preferred = sourceManager.getWeatherSource(preferredId) ?: return automatic
+    if (!sourceManager.isUsableSourceForFeature(preferred, this, SourceFeature.FORECAST)) return automatic
+
+    fun preferredOrAutomatic(feature: SourceFeature, fallback: String?): String? =
+        if (sourceManager.isUsableSourceForFeature(preferred, this, feature)) preferred.id else fallback
+
+    return automatic.copy(
+        forecastSource = preferred.id,
+        currentSource = preferredOrAutomatic(SourceFeature.CURRENT, automatic.currentSource),
+        airQualitySource = preferredOrAutomatic(SourceFeature.AIR_QUALITY, automatic.airQualitySource),
+        pollenSource = preferredOrAutomatic(SourceFeature.POLLEN, automatic.pollenSource),
+        minutelySource = preferredOrAutomatic(SourceFeature.MINUTELY, automatic.minutelySource),
+        alertSource = preferredOrAutomatic(SourceFeature.ALERT, automatic.alertSource),
+        normalsSource = preferredOrAutomatic(SourceFeature.NORMALS, automatic.normalsSource)
     )
 }
 

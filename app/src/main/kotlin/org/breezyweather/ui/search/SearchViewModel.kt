@@ -49,8 +49,6 @@ class SearchViewModel @Inject constructor(
     val dialogLocationSearchSourceOpenState = _dialogLocationSearchSourceOpenState.asStateFlow()
     private val _selectedLocation: MutableStateFlow<Location?> = MutableStateFlow(null)
     val selectedLocation = _selectedLocation.asStateFlow()
-    private val _dialogLocationSourcesOpenState: MutableStateFlow<Boolean> = MutableStateFlow(false)
-    val dialogLocationSourcesOpenState = _dialogLocationSourcesOpenState.asStateFlow()
     private val _isLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
     private val mRepository: SearchActivityRepository = repository
@@ -110,14 +108,23 @@ class SearchViewModel @Inject constructor(
         location: Location,
         locationSearchSource: LocationSearchSource,
     ) {
+        if (_isLoading.value || _selectedLocation.value != null) return
+        _isLoading.value = true
         viewModelScope.launchIO {
-            _isLoading.value = true
-            _selectedLocation.value = mRepository.getLocationWithAppliedPreference(
-                mRepository.getLocationWithDisambiguatedCountryCode(location, locationSearchSource, getApplication()),
-                getApplication()
-            )
-            _isLoading.value = false
-            _dialogLocationSourcesOpenState.value = true
+            try {
+                _selectedLocation.value = mRepository.getLocationWithAppliedPreference(
+                    mRepository.getLocationWithDisambiguatedCountryCode(location, locationSearchSource, getApplication()),
+                    getApplication()
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    SnackbarHelper.showSnackbar((getApplication() as Application).getString(org.breezyweather.R.string.rainshine_map_unavailable))
+                }
+            } finally {
+                _isLoading.value = false
+            }
         }
     }
 
@@ -127,10 +134,6 @@ class SearchViewModel @Inject constructor(
 
     fun closeDialogLocationSearchSource() {
         _dialogLocationSearchSourceOpenState.value = false
-    }
-
-    fun closeDialogLocationSources() {
-        _dialogLocationSourcesOpenState.value = false
     }
 
     override fun onCleared() {

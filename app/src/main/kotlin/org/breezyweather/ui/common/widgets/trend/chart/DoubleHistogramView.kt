@@ -59,6 +59,15 @@ class DoubleHistogramView @JvmOverloads constructor(
     private var mHighSecondaryHistogramY = 0
     private var mLowSecondaryHistogramY = 0
     private val mMarginCenter: Int
+    var singleSided: Boolean = false
+        set(value) {
+            field = value
+            requestLayout()
+            invalidate()
+        }
+    private val highBaseline: Float
+        get() = if (singleSided) (measuredHeight - marginBottom).toFloat()
+        else measuredHeight / 2f - mMarginCenter / 2f
     override val marginTop: Int
         get() = getContext().dpToPx(
             if (mHighSecondaryHistogramValueStr != null) {
@@ -69,7 +78,9 @@ class DoubleHistogramView @JvmOverloads constructor(
         ).times(getContext().fontScaleToApply).toInt()
     override val marginBottom: Int
         get() = getContext().dpToPx(
-            if (mLowSecondaryHistogramValueStr != null) {
+            if (singleSided) {
+                4f
+            } else if (mLowSecondaryHistogramValueStr != null) {
                 MARGIN_DIP + SECONDARY_HISTOGRAM_PILL_RESERVED_SPACE_DIP
             } else {
                 MARGIN_DIP
@@ -162,7 +173,7 @@ class DoubleHistogramView @JvmOverloads constructor(
 
     private fun drawHighSecondaryHistogram(canvas: Canvas) {
         val cx = measuredWidth / 2f
-        val cy = measuredHeight / 2f - mMarginCenter / 2f
+        val cy = highBaseline
 
         mPaint.apply {
             style = Paint.Style.FILL
@@ -210,7 +221,7 @@ class DoubleHistogramView @JvmOverloads constructor(
         require(mHighHistogramValue != null)
         require(mHighHistogramValueStr != null)
         val cx = measuredWidth / 2f
-        val cy = measuredHeight / 2f - mMarginCenter / 2f
+        val cy = highBaseline
 
         // histogram.
         mPaint.apply {
@@ -413,12 +424,12 @@ class DoubleHistogramView @JvmOverloads constructor(
 
     private fun computeCoordinates() {
         val cy = measuredHeight / 2f
-        val topCanvasHeight = cy - mMarginCenter / 2f - marginTop
+        val topCanvasHeight = (highBaseline - marginTop).coerceAtLeast(0f)
         val bottomCanvasHeight = (measuredHeight - marginBottom) - (cy + mMarginCenter / 2f)
         if (mHighestHistogramValue != null) {
             if (mHighHistogramValue != null) {
                 mHighHistogramY =
-                    (cy - mMarginCenter / 2f - topCanvasHeight * mHighHistogramValue!! / mHighestHistogramValue!!)
+                    (highBaseline - topCanvasHeight * mHighHistogramValue!! / mHighestHistogramValue!!)
                         .toInt()
             }
             if (mLowHistogramValue != null) {
@@ -428,8 +439,7 @@ class DoubleHistogramView @JvmOverloads constructor(
             }
             if (mHighSecondaryHistogramValue != null) {
                 mHighSecondaryHistogramY = (
-                    cy - mMarginCenter / 2f -
-                        topCanvasHeight * mHighSecondaryHistogramValue!! / mHighestHistogramValue!!
+                    highBaseline - topCanvasHeight * mHighSecondaryHistogramValue!! / mHighestHistogramValue!!
                     ).toInt()
             }
             if (mLowSecondaryHistogramValue != null) {

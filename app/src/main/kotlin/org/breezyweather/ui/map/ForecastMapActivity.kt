@@ -11,6 +11,10 @@ import android.os.Bundle
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 class ForecastMapActivity : Activity() {
     private var mapView: WebView? = null
@@ -33,7 +37,7 @@ class ForecastMapActivity : Activity() {
             javaScriptEnabled = true
             allowFileAccess = false
             allowContentAccess = false
-            domStorageEnabled = false
+            domStorageEnabled = true
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString += " Rainshine/0.1 (+https://github.com/Algoraphics/breezy-weather)"
         }
@@ -50,7 +54,29 @@ class ForecastMapActivity : Activity() {
             }
         }
 
-        setContentView(view)
+        // Android 15+ enforces edge-to-edge for modern target SDKs. Inset the WebView
+        // itself rather than placing HTML controls behind system bars.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        val container = FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.rgb(28, 45, 61))
+            addView(view, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(container) { root, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            root.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        setContentView(container)
+        ViewCompat.requestApplyInsets(container)
         view.loadDataWithBaseURL("https://appassets.androidplatform.net/", html, "text/html", "UTF-8", null)
     }
 

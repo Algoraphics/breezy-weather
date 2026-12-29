@@ -498,11 +498,18 @@ class SourceManager @Inject constructor(
      * - In China: no normals source, due to firewall
      * For other cases, default source is Open-Meteo
      */
+    fun isUsableSourceForFeature(source: FeatureSource, location: Location, feature: SourceFeature): Boolean =
+        source !is RemovedSource &&
+            (source !is ConfigurableSource || source.isConfigured) &&
+            (BuildConfig.FLAVOR != "freenet" || source !is NonFreeNetSource) &&
+            feature in source.supportedFeatures &&
+            source.isFeatureSupportedForLocation(location, feature)
+
     fun getDefaultSourceForFeature(
         location: Location,
         feature: SourceFeature,
     ): FeatureSource? {
-        return when (feature) {
+        val fallback = when (feature) {
             SourceFeature.AIR_QUALITY -> if (!location.countryCode.equals("IN", ignoreCase = true) ||
                 BuildConfig.FLAVOR == "freenet"
             ) {
@@ -537,6 +544,7 @@ class SourceManager @Inject constructor(
 
             else -> getWeatherSource("openmeteo")
         }
+        return fallback?.takeIf { isUsableSourceForFeature(it, location, feature) }
     }
 
     fun getBestSourceForFeatureOrDefault(

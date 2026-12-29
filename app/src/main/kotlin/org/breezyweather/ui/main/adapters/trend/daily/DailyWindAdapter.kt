@@ -48,10 +48,9 @@ class DailyWindAdapter(
 ) : AbsDailyTrendAdapter(activity, location) {
     private var mHighestWindSpeed = 15.metersPerSecond.inCentimetersPerSecond.toFloat() // TODO: Make this a const
     private var mHasNotableDayGusts = false
-    private var mHasNotableNightGusts = false
 
     inner class ViewHolder(itemView: View) : AbsDailyTrendAdapter.ViewHolder(itemView) {
-        private val mDoubleHistogramView = DoubleHistogramView(itemView.context)
+        private val mDoubleHistogramView = DoubleHistogramView(itemView.context).apply { singleSided = true }
 
         init {
             dailyItem.chartItemView = mDoubleHistogramView
@@ -78,9 +77,6 @@ class DailyWindAdapter(
             dayIcon?.colorFilter = PorterDuffColorFilter(dayWindColor, PorterDuff.Mode.SRC_ATOP)
             dailyItem.setDayIconDrawable(dayIcon, missingIconVisibility = View.INVISIBLE)
 
-            val nightWindColor = daily.night?.wind?.getColor(activity) ?: Color.TRANSPARENT
-            val nightWindGustsColor = daily.night?.wind?.getGustsColor(activity)
-
             val daySpeed = daily.day?.wind?.speed
             val dayGusts = daily.day?.wind?.gusts
             val dayGustsStr = when {
@@ -88,47 +84,28 @@ class DailyWindAdapter(
                 mHasNotableDayGusts -> "" // Reserve space so texts stay aligned across the trend
                 else -> null
             }
-            val nightSpeed = daily.night?.wind?.speed
-            val nightGusts = daily.night?.wind?.gusts
-            val nightGustsStr = when {
-                nightGusts != null && nightSpeed != null && nightGusts > nightSpeed -> nightGusts.formatValue(activity)
-                mHasNotableNightGusts -> "" // Reserve space so texts stay aligned across the trend
-                else -> null
-            }
-
             mDoubleHistogramView.setData(
-                daySpeed?.value?.toFloat() ?: 0f,
-                nightSpeed?.value?.toFloat() ?: 0f,
+                daySpeed?.value?.toFloat(),
+                null,
                 daySpeed?.formatValue(activity),
-                nightSpeed?.formatValue(activity),
+                null,
                 mHighestWindSpeed,
                 dayGusts?.value?.toFloat(),
-                nightGusts?.value?.toFloat(),
+                null,
                 dayGustsStr,
-                nightGustsStr
+                null
             )
             mDoubleHistogramView.setLineColors(
                 dayWindColor,
-                nightWindColor,
+                Color.TRANSPARENT,
                 activity.getThemeColor(com.google.android.material.R.attr.colorOutline),
                 dayWindGustsColor ?: dayWindColor,
-                nightWindGustsColor ?: nightWindColor
+                Color.TRANSPARENT
             )
             mDoubleHistogramView.setTextColors(activity.getThemeColor(R.attr.colorBodyText))
             mDoubleHistogramView.setHistogramAlphas(1f, 0.5f)
 
-            if (daily.night?.wind?.isValid == true) {
-                talkBackBuilder
-                    .append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
-                    .append(activity.getString(R.string.nighttime))
-                    .append(activity.getString(R.string.colon_separator))
-                    .append(daily.night!!.wind!!.getContentDescription(activity, withGusts = true))
-            }
-            val nightIcon = daily.night?.wind?.drawableArrow?.let {
-                AppCompatResources.getDrawable(activity, it)
-            }
-            nightIcon?.colorFilter = PorterDuffColorFilter(nightWindColor, PorterDuff.Mode.SRC_ATOP)
-            dailyItem.setNightIconDrawable(nightIcon, missingIconVisibility = View.INVISIBLE)
+            dailyItem.setNightIconDrawable(null, missingIconVisibility = View.GONE)
 
             dailyItem.contentDescription = talkBackBuilder.toString()
             dailyItem.setOnClickListener {
@@ -138,28 +115,17 @@ class DailyWindAdapter(
     }
 
     init {
-        maxOf(
-            location.weather!!.dailyForecast
-                .flatMap { listOfNotNull(it.day?.wind?.speed?.value, it.day?.wind?.gusts?.value) }
-                .maxOrNull() ?: 0L,
-            location.weather!!.dailyForecast
-                .flatMap { listOfNotNull(it.night?.wind?.speed?.value, it.night?.wind?.gusts?.value) }
-                .maxOrNull() ?: 0L
-        ).let {
-            if (it > mHighestWindSpeed) {
-                mHighestWindSpeed = it.toFloat()
-            }
+        (location.weather!!.dailyForecast
+            .flatMap { listOfNotNull(it.day?.wind?.speed?.value, it.day?.wind?.gusts?.value) }
+            .maxOrNull() ?: 0L).let {
+            if (it > mHighestWindSpeed) mHighestWindSpeed = it.toFloat()
         }
         mHasNotableDayGusts = location.weather!!.dailyForecast.any {
             it.day?.wind?.speed != null &&
                 it.day?.wind?.gusts != null &&
                 it.day!!.wind!!.gusts!! > it.day!!.wind!!.speed!!
         }
-        mHasNotableNightGusts = location.weather!!.dailyForecast.any {
-            it.night?.wind?.speed != null &&
-                it.night?.wind?.gusts != null &&
-                it.night!!.wind!!.gusts!! > it.night!!.wind!!.speed!!
-        }
+
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -174,7 +140,7 @@ class DailyWindAdapter(
     override fun getItemCount() = location.weather!!.dailyForecast.size
 
     override fun isValid(location: Location) = location.weather!!.dailyForecast.any {
-        it.day?.wind?.speed != null || it.night?.wind?.speed != null
+        it.day?.wind?.speed != null
     }
 
     override fun getDisplayName(context: Context) = context.getString(R.string.tag_wind)
@@ -213,6 +179,6 @@ class DailyWindAdapter(
                 TrendRecyclerView.KeyLine.ContentPosition.BELOW_LINE
             )
         )*/
-        host.setData(keyLineList, mHighestWindSpeed, -mHighestWindSpeed)
+        host.setData(keyLineList, mHighestWindSpeed, 0f)
     }
 }

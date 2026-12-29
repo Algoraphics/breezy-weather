@@ -151,7 +151,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
                 if (latitude.isFinite() && longitude.isFinite() &&
                     latitude in -90.0..90.0 && longitude in -180.0..180.0
                 ) {
-                    setManagementFragmentVisibility(true)
+                    setManagementFragmentVisibility(false)
                     viewModel.askToAddLocation(this, latitude, longitude, exactPoint = true)
                 }
             }
