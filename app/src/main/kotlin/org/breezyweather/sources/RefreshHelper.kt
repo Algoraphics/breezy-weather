@@ -76,6 +76,7 @@ import org.breezyweather.common.source.WeatherResult
 import org.breezyweather.common.utils.helpers.IntentHelper
 import org.breezyweather.common.utils.helpers.LogHelper
 import org.breezyweather.common.utils.helpers.ShortcutsHelper
+import org.breezyweather.domain.location.model.applyPreferredForecastSource
 import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.location.model.isDaylight
 import org.breezyweather.domain.settings.CurrentLocationStore
@@ -123,6 +124,9 @@ class RefreshHelper @Inject constructor(
         context: Context,
         background: Boolean,
     ): List<RefreshError> {
+        // Foreground-only location: background weather updates reuse the last known
+        // coordinates rather than requesting GPS/IP location or reporting denied background access.
+        if (background) return emptyList()
         val locationSource = SettingsManager.getInstance(context).locationSource
         val locationService = sourceManager.getLocationSourceOrDefault(locationSource)
         val errors = mutableListOf<RefreshError>()
@@ -135,13 +139,6 @@ class RefreshHelper @Inject constructor(
                 !context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
             ) {
                 errors.add(RefreshError(RefreshErrorType.ACCESS_LOCATION_PERMISSION_MISSING))
-            }
-            if (background) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                    !context.hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                ) {
-                    errors.add(RefreshError(RefreshErrorType.ACCESS_BACKGROUND_LOCATION_PERMISSION_MISSING))
-                }
             }
             if (!LocationManagerCompat.isLocationEnabled(context.locationManager)) {
                 errors.add(RefreshError(RefreshErrorType.LOCATION_ACCESS_OFF))
@@ -366,12 +363,25 @@ class RefreshHelper @Inject constructor(
             locationInfoFromDefaultSource
         }
 
-        // STEP 5 - If there was any change, update in database
-        if (needsSavingToDb) {
-            locationRepository.update(locationWithTimeZone)
+        // Apply the global forecast preference to the moving current position
+        // after geocoding, including when the user changes the preference or country.
+        val resolvedLocation = if (locationWithTimeZone.isCurrentPosition &&
+            locationWithTimeZone.hasValidCountryCode &&
+            !locationWithTimeZone.needsGeocodeRefresh
+        ) {
+            locationWithTimeZone.applyPreferredForecastSource(context, sourceManager).let {
+                if (it.forecastSource != locationWithTimeZone.forecastSource) it.copy(weather = null) else it
+            }
+        } else {
+            locationWithTimeZone
         }
 
-        return LocationResult(locationWithTimeZone, currentErrors)
+        // STEP 5 - If there was any change, update in database
+        if (needsSavingToDb || resolvedLocation != locationWithTimeZone) {
+            locationRepository.update(resolvedLocation)
+        }
+
+        return LocationResult(resolvedLocation, currentErrors)
     }
 
     /**
@@ -499,22 +509,9 @@ class RefreshHelper @Inject constructor(
     }
 
     fun getPermissions(context: Context): List<String> {
-        // if IP:    none.
-        // else:
-        //      R:   foreground location. (set background location enabled manually)
-        //      Q:   foreground location + background location.
-        //      K-P: foreground location.
         val locationSource = SettingsManager.getInstance(context).locationSource
         val service = sourceManager.getLocationSourceOrDefault(locationSource)
-        val permissions: MutableList<String> = service.permissions.toMutableList()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || permissions.isEmpty()) {
-            // device has no background location permission or locate by IP.
-            return permissions
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            permissions.add(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        }
-        return permissions
+        return service.permissions.filter { it != Manifest.permission.ACCESS_BACKGROUND_LOCATION }
     }
 
     suspend fun getWeather(

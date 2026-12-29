@@ -18,7 +18,6 @@ package org.breezyweather.ui.main
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
@@ -75,7 +74,6 @@ import org.breezyweather.common.bus.EventBus
 import org.breezyweather.common.extensions.conditional
 import org.breezyweather.common.extensions.doOnApplyWindowInsets
 import org.breezyweather.common.extensions.getThemeColor
-import org.breezyweather.common.extensions.hasPermission
 import org.breezyweather.common.extensions.isLandscape
 import org.breezyweather.common.extensions.isRtl
 import org.breezyweather.common.snackbar.SnackbarContainer
@@ -135,7 +133,6 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         private const val TAG_FRAGMENT_MANAGEMENT = "fragment_management"
 
         private const val PERMISSION_CODE_LOCATION_ACCESS = 1
-        private const val PERMISSION_CODE_ACCESS_BACKGROUND_LOCATION = 2
     }
 
     private val backgroundUpdateObserver: Observer<Location> = Observer { location ->
@@ -694,44 +691,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
 
-        if (requestCode == PERMISSION_CODE_LOCATION_ACCESS &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED &&
-            !viewModel.statementManager.isBackgroundLocationPermissionDialogAlreadyShown &&
-            !this.hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        ) {
-            val dialogBackgroundLocationPermissionOpenState = mutableStateOf(true)
-            binding.locationPermissionDialog.setContent {
-                BreezyWeatherTheme(
-                    !ThemeManager.isLightTheme(this@MainActivity, daylight = isDaylight)
-                ) {
-                    if (dialogBackgroundLocationPermissionOpenState.value) {
-                        AlertDialogConfirmOnly(
-                            title = R.string.dialog_permissions_location_background_title,
-                            content = R.string.dialog_permissions_location_background_content,
-                            confirmButtonText = R.string.action_set,
-                            onConfirm = {
-                                // mark background location permission declared.
-                                viewModel.statementManager
-                                    .setBackgroundLocationPermissionDialogAlreadyShown()
-                                // request background location permission.
-                                requestPermissions(
-                                    arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
-                                    PERMISSION_CODE_ACCESS_BACKGROUND_LOCATION
-                                )
-                                dialogBackgroundLocationPermissionOpenState.value = false
-                            }
-                        )
-                    }
-                }
-            }
-            return
-        }
-
-        if (requestCode == PERMISSION_CODE_LOCATION_ACCESS ||
-            requestCode == PERMISSION_CODE_ACCESS_BACKGROUND_LOCATION
-        ) {
+        if (requestCode == PERMISSION_CODE_LOCATION_ACCESS) {
             viewModel.updateWithUpdatingChecking(
                 triggeredByUser = false,
                 checkPermissions = false
@@ -739,15 +699,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         }
     }
 
-    private fun isLocationPermission(
-        permission: String,
-    ) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        permission == Manifest.permission.ACCESS_BACKGROUND_LOCATION || isEssentialLocationPermission(permission)
-    } else {
-        isEssentialLocationPermission(permission)
-    }
-
-    private fun isEssentialLocationPermission(permission: String): Boolean {
+    private fun isLocationPermission(permission: String): Boolean {
         return permission == Manifest.permission.ACCESS_COARSE_LOCATION ||
             permission == Manifest.permission.ACCESS_FINE_LOCATION
     }

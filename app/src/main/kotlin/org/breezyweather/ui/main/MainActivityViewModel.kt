@@ -79,20 +79,11 @@ class MainActivityViewModel @Inject constructor(
     private val _validLocationList = MutableStateFlow<List<Location>>(emptyList())
     val validLocationList = _validLocationList.asStateFlow()
 
-    private val _dialogChooseWeatherSourcesOpen = MutableStateFlow(false)
-    val dialogChooseWeatherSourcesOpen = _dialogChooseWeatherSourcesOpen.asStateFlow()
-
     private val _dialogChooseDebugLocationOpen = MutableStateFlow(false)
     val dialogChooseDebugLocationOpen = _dialogChooseDebugLocationOpen.asStateFlow()
 
     private val _dialogRefreshErrorDetails = MutableStateFlow(false)
     val dialogRefreshErrorDetails = _dialogRefreshErrorDetails.asStateFlow()
-
-    /**
-     * Selected location for the “Select sources” dialog in the location list
-     */
-    private val _selectedLocation: MutableStateFlow<Location?> = MutableStateFlow(null)
-    val selectedLocation = _selectedLocation.asStateFlow()
 
     private val _locationListLoading = MutableStateFlow(false)
     val locationListLoading = _locationListLoading.asStateFlow()
@@ -162,17 +153,11 @@ class MainActivityViewModel @Inject constructor(
         postUpdate(validLocationList.value, arrayOf(location.formattedId))
     }
 
-    /**
-     * @param location: If null, will create a location of type currentPosition
-     */
-    fun openChooseWeatherSourcesDialog(location: Location) {
-        _selectedLocation.value = location
-        _dialogChooseWeatherSourcesOpen.value = true
-    }
-
-    fun closeChooseWeatherSourcesDialog() {
-        _dialogChooseWeatherSourcesOpen.value = false
-        _selectedLocation.value = null
+    fun addCurrentLocation(context: Context): Boolean {
+        if (validLocationList.value.any { it.isCurrentPosition }) return false
+        val location = Location(isCurrentPosition = true).applyPreferredForecastSource(context, sourceManager)
+        // Coordinates and country are resolved after foreground permission is granted.
+        return addLocation(location)
     }
 
     fun openChooseDebugLocationDialog() {

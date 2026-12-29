@@ -80,8 +80,11 @@ fun Location.applyDefaultPreset(sourceManager: SourceManager): Location {
 fun Location.applyPreferredForecastSource(context: Context, sourceManager: SourceManager): Location {
     val automatic = applyDefaultPreset(sourceManager)
     val preferredId = SettingsManager.getInstance(context).defaultForecastSource
-    if (preferredId == "auto") return automatic
-    val preferred = sourceManager.getWeatherSource(preferredId) ?: return automatic
+    val preferred = if (preferredId == "auto") {
+        sourceManager.getWeatherSource("nws")
+    } else {
+        sourceManager.getWeatherSource(preferredId)
+    } ?: return automatic
     if (!sourceManager.isUsableSourceForFeature(preferred, this, SourceFeature.FORECAST)) return automatic
 
     fun preferredOrAutomatic(feature: SourceFeature, fallback: String?): String? =

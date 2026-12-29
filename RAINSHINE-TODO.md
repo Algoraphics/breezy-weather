@@ -6,6 +6,10 @@ Preview 3 released: [GitHub release / APK assets](https://github.com/Algoraphics
 
 ## 1. Quick fixes and polish
 
+- [ ] **Remove remaining source-choice prompts.** *(Staged, next build.)* Regular current-location onboarding and location selection use app-wide default/automatic source policy; prefer NWS when supported, Open-Meteo as keyless worldwide fallback. Keep intentional source controls in settings only, remove the swipe-to-source-dialog action; retain favorites, reorder and delete.
+- [ ] **Foreground location only.** *(Staged, next build.)* Keep normal foreground Android location permission and drop the permanent/background permission request and manifest permission. Background weather refresh reuses the last foreground location; no background GPS or IP location lookup.
+- [ ] **Single public APK asset.** *(Staged, next build.)* Publish ARM64 APK and checksum only, retain universal APK internally for Android emulator installation checks. Permanent signing is still deferred until Ethan returns home.
+
 Preview 2 compiled, passed the map smoke test, signature verification and Android 15 emulator installation alongside stock Breezy; Ethan confirmed the new APK works on his phone. [Download the updated APKs](https://github.com/Algoraphics/breezy-weather/releases/tag/rainshine-preview-250ac60757-52621200752). Use the ARM64 variant for most modern phones. Verify actual map insets, source selection and wind UI on the phone before treating these changes as fully accepted.
 
 - [x] **Fix map screen insets.** *(Implemented in preview 2; verify on Ethan's phone.)* The top and bottom map controls overlap Android's status/navigation bars. Respect system bar and gesture-navigation insets (including landscape); keep all buttons fully visible and tappable. Test on the user's actual phone.

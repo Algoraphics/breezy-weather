@@ -84,18 +84,19 @@ class LocationItemTouchCallback(
         }
     }
 
+    override fun getMovementFlags(
+        recyclerView: RecyclerView,
+        viewHolder: RecyclerView.ViewHolder,
+    ): Int = makeMovementFlags(
+        ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+        ItemTouchHelper.END
+    )
+
     override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
         val position = viewHolder.bindingAdapterPosition
         var location = mViewModel.validLocationList.value[position]
         when (direction) {
-            ItemTouchHelper.START -> {
-                viewHolder.bindingAdapter!!.notifyItemChanged(position)
-                if (mViewModel.loading.value) {
-                    SnackbarHelper.showSnackbar(mActivity.getString(R.string.message_please_wait_refresh))
-                } else {
-                    mViewModel.openChooseWeatherSourcesDialog(location)
-                }
-            }
+            ItemTouchHelper.START -> viewHolder.bindingAdapter?.notifyItemChanged(position)
 
             ItemTouchHelper.END -> if (mViewModel.validLocationList.value.size <= 1) {
                 viewHolder.bindingAdapter!!.notifyItemChanged(position)
