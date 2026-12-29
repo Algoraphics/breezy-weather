@@ -15,13 +15,12 @@ jobs:
     if: github.repository_owner == 'Algoraphics'
     runs-on: ubuntu-26.04
     timeout-minutes: 55
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
@@ -31,22 +30,16 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
       - name: Test map
         run: node rainshine/tests/map-smoke.cjs
-      - name: Boot install-test emulator
-        run: bash rainshine/tests/emulator-start.sh
-      - name: Test old APK alongside stock Breezy
-        run: |
-          mkdir -p /tmp/rainshine-old
-          gh release download v6.2.3 -R breezy-weather/breezy-weather --pattern breezy-weather-v6.2.3_standard.apk --dir /tmp/rainshine-old
-          gh release download rainshine-preview-37728b88f5-52581386598 --pattern Rainshine-preview.apk --dir /tmp/rainshine-old
-          echo '186c76c6946b66f974cdb3858981d93ac9755e993934429894d1f0ca4760a3ee  /tmp/rainshine-old/breezy-weather-v6.2.3_standard.apk' | sha256sum -c
-          echo 'ec724f4bddb5ce4d109b546008f343f1721d296e42745596e6fb394d3fcec630  /tmp/rainshine-old/Rainshine-preview.apk' | sha256sum -c
-          adb install /tmp/rainshine-old/breezy-weather-v6.2.3_standard.apk
-          result="$(adb install /tmp/rainshine-old/Rainshine-preview.apk 2>&1 || true)"
-          printf '%s\n' "$result"
-          summary="$(printf '%s' "$result" | tr '\n' ' ' | cut -c1-130)"
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=rainshine/old-install -f "description=$summary" -f "target_url=https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       - name: Build smaller release APKs
-        run: ./gradlew assembleBasicRelease --no-daemon
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          ./gradlew assembleBasicRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/rainshine-gradle.log" || {
+            error="$(grep -E '^e:|^FAILURE:|^> ' "$RUNNER_TEMP/rainshine-gradle.log" | tail -3 | tr '\n' ' ' | cut -c1-130)"
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=failure -f context=rainshine/build -f "description=${error:-Release Gradle build failed}"
+            exit 1
+          }
       - name: Align, sign and verify APKs
         run: |
           mkdir -p dist
@@ -62,32 +55,39 @@ jobs:
             "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias preview --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out "dist/Rainshine-$abi-preview.apk" "$RUNNER_TEMP/aligned-$abi.apk"
             "$TOOLS/apksigner" verify --verbose --print-certs "dist/Rainshine-$abi-preview.apk"
             "$TOOLS/zipalign" -P 16 -c 4 "dist/Rainshine-$abi-preview.apk"
-            "$TOOLS/aapt" dump badging "dist/Rainshine-$abi-preview.apk" | head -15 || true
+            "$TOOLS/aapt" dump badging "dist/Rainshine-$abi-preview.apk" > "$RUNNER_TEMP/badging-$abi.txt"
+            grep -F "package: name='com.ethanrabb.weather'" "$RUNNER_TEMP/badging-$abi.txt"
+            if grep -q "^testOnly" "$RUNNER_TEMP/badging-$abi.txt"; then echo "Unexpected testOnly APK"; exit 1; fi
+            head -15 "$RUNNER_TEMP/badging-$abi.txt"
           done
           rm -f "$KEY" "$RUNNER_TEMP"/aligned-*.apk
           (cd dist && sha256sum *.apk > SHA256SUMS)
-      - name: Install release alongside original Breezy and launch
-        run: |
-          result="$(adb install dist/Rainshine-universal-preview.apk 2>&1)" || {
-            printf '%s\n' "$result"
-            summary="$(printf '%s' "$result" | tr '\n' ' ' | cut -c1-130)"
-            gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=failure -f context=rainshine/new-install -f "description=$summary"
-            exit 1
-          }
-          printf '%s\n' "$result"
-          adb shell pm path org.breezyweather
-          adb shell pm path com.ethanrabb.weather
-          adb shell am start -W -n com.ethanrabb.weather/org.breezyweather.ui.main.MainActivity
-          sleep 8
-          adb shell pidof com.ethanrabb.weather
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=rainshine/new-install -f description="Installed and launched on API 35 alongside stock Breezy" -f "target_url=https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-      - name: Upload validated APKs
+      - name: Upload signature-verified APKs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Rainshine-preview-validated
+          name: Rainshine-preview-signed
           path: dist/
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test installation on Android 15 with stock Breezy
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          ram-size: 2048M
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash rainshine/tests/install-smoke.sh
       - name: Publish preview APKs
         if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tag="rainshine-preview-${GITHUB_SHA:0:10}-${GITHUB_RUN_ID}"
           gh release create "$tag" dist/*.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "Rainshine install-tested preview" --notes "Release-mode preview APK with temporary signing certificate. Signature, ZIP alignment, and universal APK install/launch beside original Breezy verified on an Android 15 emulator. ARM64 variant is smaller for most modern phones. Preview signing can change between builds; this is not the permanent signing key."
