@@ -2,8 +2,6 @@
 
 Only outstanding work. Keep completed features in the release history, not this list.
 
-Preview 4 is building. Its remaining acceptance check is on-device: vector map and rotation/recenter/point picker, foreground-only onboarding, compact forecast cards and disabled background tilt. Remove this note once the build is delivered and any actual issues are recorded below.
-
 ## Next
 
 - [ ] **Permanent signing.** Set up a backed-up private signing key when Ethan is home. Verify that consecutive in-place APK updates preserve favorites and settings.
