@@ -81,6 +81,7 @@ class HomeFragment : MainModuleFragment() {
     private var lastCurrentLocation: Location? = null
 
     interface Callback {
+        fun onForecastMapClicked()
         fun onEditIconClicked()
         fun onManageIconClicked()
         fun onOpenInOtherAppIconClicked()
@@ -196,6 +197,7 @@ class HomeFragment : MainModuleFragment() {
         binding.toolbar.inflateMenu(R.menu.activity_main)
         binding.toolbar.setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
+                R.id.action_forecast_map -> callback?.onForecastMapClicked()
                 R.id.action_edit -> callback?.onEditIconClicked()
                 R.id.action_open_in_other_app -> callback?.onOpenInOtherAppIconClicked()
             }

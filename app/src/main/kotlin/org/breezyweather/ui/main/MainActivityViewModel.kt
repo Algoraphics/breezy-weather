@@ -554,9 +554,18 @@ class MainActivityViewModel @Inject constructor(
         context: Context,
         latitude: Double,
         longitude: Double,
+        exactPoint: Boolean = false,
     ) {
         val location = Location(latitude = latitude, longitude = longitude)
-        if (validLocationList.value.firstOrNull { it.isCloseTo(location) } != null) {
+        val duplicate = validLocationList.value.any {
+            if (exactPoint) {
+                kotlin.math.abs(it.latitude - latitude) < 0.00001 &&
+                    kotlin.math.abs(it.longitude - longitude) < 0.00001
+            } else {
+                it.isCloseTo(location)
+            }
+        }
+        if (duplicate) {
             SnackbarHelper.showSnackbar(context.getString(R.string.location_message_already_exists))
         } else {
             viewModelScope.launchIO {
@@ -576,11 +585,20 @@ class MainActivityViewModel @Inject constructor(
                                 )
                                 .applyDefaultPreset(sourceManager)
                         )
+                    } else if (exactPoint) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            SnackbarHelper.showSnackbar(context.getString(R.string.rainshine_map_unavailable))
+                        }
                     }
                 } catch (_: Exception) {
-                    // Do nothing
+                    if (exactPoint) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            SnackbarHelper.showSnackbar(context.getString(R.string.rainshine_map_unavailable))
+                        }
+                    }
+                } finally {
+                    _locationListLoading.value = false
                 }
-                _locationListLoading.value = false
             }
         }
     }

@@ -142,6 +142,21 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         viewModel.updateLocationFromBackground(location)
     }
 
+    private val openForecastMapActivity =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val data = result.data
+            if (result.resultCode == RESULT_OK && data != null) {
+                val latitude = data.getDoubleExtra("latitude", Double.NaN)
+                val longitude = data.getDoubleExtra("longitude", Double.NaN)
+                if (latitude.isFinite() && longitude.isFinite() &&
+                    latitude in -90.0..90.0 && longitude in -180.0..180.0
+                ) {
+                    setManagementFragmentVisibility(true)
+                    viewModel.askToAddLocation(this, latitude, longitude, exactPoint = true)
+                }
+            }
+        }
+
     private val openSearchActivity =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (it.resultCode == RESULT_OK && it.data != null) {
@@ -877,6 +892,18 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
     // interface.
 
     // main fragment callback.
+    override fun onForecastMapClicked() {
+        val location = viewModel.currentLocation.value?.location
+        val intent = Intent(this, org.breezyweather.ui.map.ForecastMapActivity::class.java)
+        location?.let {
+            if (it.isUsable) {
+                intent.putExtra("latitude", it.latitude)
+                intent.putExtra("longitude", it.longitude)
+            }
+        }
+        openForecastMapActivity.launch(intent)
+    }
+
     override fun onEditIconClicked() {
         if (viewModel.loading.value) {
             SnackbarHelper.showSnackbar(getString(R.string.message_please_wait_refresh))

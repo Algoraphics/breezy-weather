@@ -134,6 +134,11 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".ui.map.ForecastMapActivity"
+            android:configChanges="orientation|screenSize"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
         <activity android:name=".ui.search.SearchActivity"
             android:label="@string/action_search"
             android:theme="@style/BreezyWeatherTheme.Search"
