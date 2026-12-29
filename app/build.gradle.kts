@@ -458,6 +458,8 @@ dependencies {
     implementation(projects.uiWeatherView)
     implementation(projects.weatherUnit)
     implementation(libs.breezy.datasharing.lib)
+    // OpenGL-only renderer avoids shipping two native map engines.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.8.1")
 
     implementation(libs.kotlinx.collections.immutable)
 
