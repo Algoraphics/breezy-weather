@@ -579,11 +579,18 @@ class MainActivityViewModel @Inject constructor(
                     if (locationWithInfo.hasValidCountryCode) {
                         val configuredLocation = locationWithInfo.copy(needsGeocodeRefresh = true)
                             .applyPreferredForecastSource(context, sourceManager)
-                        val added = addLocation(configuredLocation, context = context)
+                        val readyLocation = if (configuredLocation.isTimeZoneInvalid) {
+                            configuredLocation.copy(timeZone = refreshHelper.getTimeZoneForLocation(context, configuredLocation))
+                        } else {
+                            configuredLocation
+                        }
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                            SnackbarHelper.showSnackbar(context.getString(
-                                if (added) R.string.location_message_added else R.string.location_message_already_exists
-                            ))
+                            val added = addLocation(readyLocation)
+                            SnackbarHelper.showSnackbar(
+                                context.getString(
+                                    if (added) R.string.location_message_added else R.string.location_message_already_exists
+                                )
+                            )
                         }
                     } else if (exactPoint) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
