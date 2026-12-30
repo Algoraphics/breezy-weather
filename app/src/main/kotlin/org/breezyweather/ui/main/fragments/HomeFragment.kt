@@ -19,6 +19,7 @@ package org.breezyweather.ui.main.fragments
 import android.animation.Animator
 import android.annotation.SuppressLint
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -31,6 +32,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.recyclerview.widget.RecyclerView
 import breezyweather.domain.location.model.Location
 import kotlinx.coroutines.launch
@@ -55,6 +58,7 @@ import org.breezyweather.ui.main.MainActivity
 import org.breezyweather.ui.main.MainActivityViewModel
 import org.breezyweather.ui.main.adapters.main.MainAdapter
 import org.breezyweather.ui.main.adapters.main.ViewType
+import org.breezyweather.ui.main.adapters.main.holder.resolveRefreshCardAnchor
 import org.breezyweather.ui.main.layouts.MainLayoutManager
 import org.breezyweather.ui.main.utils.MainModuleUtils
 import org.breezyweather.ui.theme.ThemeManager
@@ -76,6 +80,7 @@ class HomeFragment : MainModuleFragment() {
 
     private var callback: Callback? = null
     private var lastCurrentLocation: Location? = null
+    private var renderedLocationId: String? = null
     private var coveredByLayer = false
 
     interface Callback {
@@ -134,6 +139,8 @@ class HomeFragment : MainModuleFragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         adapter = null
+        renderedLocationId = null
+        lastCurrentLocation = null
         binding.recyclerView.clearOnScrollListeners()
         scrollListener = null
     }
@@ -242,6 +249,7 @@ class HomeFragment : MainModuleFragment() {
         }
 
         binding.recyclerView.adapter = adapter
+        (binding.recyclerView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         binding.recyclerView.layoutManager = MainLayoutManager(requireContext(), GRID_SPAN_COUNT).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
@@ -322,49 +330,81 @@ class HomeFragment : MainModuleFragment() {
 
     @SuppressLint("ClickableViewAccessibility", "NotifyDataSetChanged")
     private fun updateContentViews(location: Location?) {
-        recyclerViewAnimator?.let {
-            it.cancel()
-            recyclerViewAnimator = null
+        val currentAdapter = adapter ?: return
+        val recycler = binding.recyclerView
+        val layout = recycler.layoutManager as? MainLayoutManager ?: return
+        val preserve = location?.weather != null && renderedLocationId == location.formattedId &&
+            currentAdapter.itemCount > 0
+        val before = currentAdapter.snapshotViewTypes()
+        val firstPosition = if (preserve) layout.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
+        val firstView = if (firstPosition == RecyclerView.NO_POSITION) null else layout.findViewByPosition(firstPosition)
+        val anchor = firstView?.let {
+            val bounds = Rect()
+            layout.getDecoratedBoundsWithMargins(it, bounds)
+            bounds.top - recycler.paddingTop
         }
 
+        recyclerViewAnimator?.cancel()
+        recyclerViewAnimator = null
         updateDayNightColors()
-
-        binding.switchLayout.reset()
+        if (!preserve) binding.switchLayout.reset()
+        recycler.alpha = 1f
 
         if (location?.weather == null) {
-            adapter!!.setNullWeather()
-            adapter!!.notifyDataSetChanged()
+            currentAdapter.setNullWeather()
+            currentAdapter.notifyDataSetChanged()
+            renderedLocationId = null
             return
         }
 
-        binding.recyclerView.setOnTouchListener(null)
-
-        val listAnimationEnabled = SettingsManager
+        recycler.setOnTouchListener(null)
+        val listAnimationEnabled = !preserve && SettingsManager
             .getInstance(requireContext())
             .isCardsFadeInEnabled
-        val itemAnimationEnabled = SettingsManager
+        val itemAnimationEnabled = !preserve && SettingsManager
             .getInstance(requireContext())
             .isElementsAnimationEnabled
-        adapter!!.update(
+        currentAdapter.update(
             (requireActivity() as MainActivity),
-            binding.recyclerView,
+            recycler,
             weatherView,
             location,
             resourceProvider!!,
             listAnimationEnabled,
             itemAnimationEnabled
         )
-        adapter!!.notifyDataSetChanged()
+        renderedLocationId = location.formattedId
+        if (preserve) {
+            val after = currentAdapter.snapshotViewTypes()
+            // Only rebind the content of the existing cards; insert/remove a card
+            // only when availability actually changes (e.g. a new weather alert).
+            if (before == after) {
+                currentAdapter.notifyItemRangeChanged(0, after.size)
+            } else {
+                DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                    override fun getOldListSize() = before.size
+                    override fun getNewListSize() = after.size
+                    override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int) =
+                        before[oldItemPosition] == after[newItemPosition]
+                    override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int) = false
+                }).dispatchUpdatesTo(currentAdapter)
+            }
+            if (anchor != null && firstPosition in before.indices && after.isNotEmpty()) {
+                resolveRefreshCardAnchor(before, after, firstPosition)?.let {
+                    layout.scrollToPositionWithOffset(it, anchor)
+                }
+            }
+        } else {
+            currentAdapter.notifyDataSetChanged()
+            layout.scrollToPositionWithOffset(0, 0)
+        }
 
-        scrollListener!!.postReset(binding.recyclerView)
+        scrollListener?.postReset(recycler)
 
-        // TODO: What's the purpose of this?
-        if (!listAnimationEnabled) {
-            binding.recyclerView.alpha = 0f
-            recyclerViewAnimator = MainModuleUtils.getEnterAnimator(
-                binding.recyclerView,
-                0
-            ).apply {
+        // Only animate entry after changing locations, never after a content refresh.
+        if (!preserve && !listAnimationEnabled) {
+            recycler.alpha = 0f
+            recyclerViewAnimator = MainModuleUtils.getEnterAnimator(recycler, 0).apply {
                 startDelay = 150
             }.also { it.start() }
         }

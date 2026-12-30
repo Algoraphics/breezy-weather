@@ -45,6 +45,8 @@ class DailyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
             height = ForecastOverviewRows.expandedHeight(itemView.context, R.dimen.daily_trend_item_height)
         }
         trendRecyclerView.setHasFixedSize(true)
+        trendRecyclerView.layoutManager = TrendLayoutManager(itemView.context)
+        trendRecyclerView.itemAnimator = null
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -57,6 +59,10 @@ class DailyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         selectedTab: String?,
         setSelectedTab: (String?) -> Unit,
     ) {
+        val prior = mLocation?.takeIf { it.formattedId == location.formattedId }
+        val anchor = prior?.weather?.dailyForecast?.map { it.date }?.let {
+            captureForecastTrendAnchor(trendRecyclerView, it)
+        }
         super.onBindView(activity, location, provider, listAnimationEnabled, itemAnimationEnabled)
 
         val weather = location.weather ?: return
@@ -68,7 +74,6 @@ class DailyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         val trendAdapter = DailyTrendAdapter(activity, trendRecyclerView, combinedOverview = true).apply {
             bindData(location)
         }
-        trendRecyclerView.layoutManager = TrendLayoutManager(context)
         trendRecyclerView.setLineColor(
             context.getThemeColor(com.google.android.material.R.attr.colorOutline)
         )
@@ -86,8 +91,6 @@ class DailyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         trendRecyclerView.setKeyLineVisibility(
             SettingsManager.getInstance(context).isTrendHorizontalLinesEnabled
         )
-        weather.todayIndex?.let { todayIndex ->
-            trendRecyclerView.scrollToPosition(todayIndex)
-        }
+        restoreForecastTrendAnchor(trendRecyclerView, anchor, weather.dailyForecast.map { it.date }, weather.todayIndex ?: 0)
     }
 }

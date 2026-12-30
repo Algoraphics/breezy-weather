@@ -77,6 +77,7 @@ class MainAdapter(
     private var selectedHourlyTab: String? = null
 
     init {
+        setHasStableIds(true)
         update(activity, host, weatherView, location, provider, listAnimationEnabled, itemAnimationEnabled)
     }
 
@@ -174,6 +175,7 @@ class MainAdapter(
     }
 
     fun setNullWeather() {
+        mLocation = null
         mViewHasAnimatedList.clear()
         mViewTypeList.clear()
     }
@@ -251,6 +253,11 @@ class MainAdapter(
     override fun getItemCount() = mViewTypeList.size
 
     override fun getItemViewType(position: Int) = mViewTypeList[position]
+
+    // One card per view type; offset the footer's -1 away from RecyclerView.NO_ID.
+    override fun getItemId(position: Int) = getItemViewType(position).toLong() + 2L
+
+    fun snapshotViewTypes(): List<Int> = mViewTypeList.toList()
 
     fun onScroll() {
         for (i in 0 until itemCount) {

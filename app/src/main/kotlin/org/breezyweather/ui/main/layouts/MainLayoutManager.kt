@@ -40,7 +40,8 @@ class MainLayoutManager(
 
     override fun onItemsChanged(recyclerView: RecyclerView) {
         super.onItemsChanged(recyclerView)
-        scrollToPosition(0)
+        // The caller explicitly resets scroll only when changing locations.
+        childHeightMap.clear()
         mDataSetChanged = true
     }
 

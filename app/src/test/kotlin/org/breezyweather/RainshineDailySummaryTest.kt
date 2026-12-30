@@ -17,12 +17,30 @@ import org.breezyweather.domain.weather.model.RainTiming
 import org.breezyweather.unit.precipitation.Precipitation.Companion.millimeters
 import org.breezyweather.unit.speed.Speed.Companion.metersPerSecond
 import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
+import org.breezyweather.ui.main.adapters.main.holder.nearestForecastDateIndex
+import org.breezyweather.ui.main.adapters.main.holder.resolveRefreshCardAnchor
 import org.breezyweather.unit.temperature.TemperatureUnit
 import org.junit.jupiter.api.Test
 import java.util.Date
 import java.util.TimeZone
 
 class RainshineDailySummaryTest {
+    @Test
+    fun refreshAnchorFollowsTheSameCardWhenAlertsChange() {
+        resolveRefreshCardAnchor(listOf(0, 3, 4, 13), listOf(0, 1, 3, 4, 13), 2) shouldBe 3
+        resolveRefreshCardAnchor(listOf(0, 1, 3, 4), listOf(0, 3, 4), 1) shouldBe 1
+        resolveRefreshCardAnchor(listOf(0, 3, 4), listOf(0, 3, 4), 2) shouldBe 2
+        resolveRefreshCardAnchor(listOf(0, 3), emptyList(), 1) shouldBe null
+    }
+
+    @Test
+    fun refreshChartAnchorFollowsTheSameHourWhenTheWindowAdvances() {
+        val dates = listOf(Date(3_600_000), Date(7_200_000), Date(10_800_000))
+        nearestForecastDateIndex(dates, 7_200_000L) shouldBe 1
+        nearestForecastDateIndex(dates, 0L) shouldBe 0
+        nearestForecastDateIndex(emptyList(), 0L) shouldBe null
+    }
+
     @Test
     fun forecastGridUsesOnlyFiveDegreeIncrementsInsideBounds() {
         val fahrenheit = TemperatureUnit.FAHRENHEIT

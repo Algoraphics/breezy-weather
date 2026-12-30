@@ -44,6 +44,8 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
             height = ForecastOverviewRows.matchedHourlyHeight(itemView.context)
         }
         trendRecyclerView.setHasFixedSize(true)
+        trendRecyclerView.layoutManager = TrendLayoutManager(itemView.context)
+        trendRecyclerView.itemAnimator = null
     }
 
     override fun onBindView(
@@ -55,6 +57,10 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         selectedTab: String?,
         setSelectedTab: (String?) -> Unit,
     ) {
+        val prior = mLocation?.takeIf { it.formattedId == location.formattedId }
+        val anchor = prior?.weather?.nextHourlyForecast?.map { it.date }?.let {
+            captureForecastTrendAnchor(trendRecyclerView, it)
+        }
         super.onBindView(activity, location, provider, listAnimationEnabled, itemAnimationEnabled)
 
         val weather = location.weather ?: return
@@ -69,7 +75,6 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         val trendAdapter = HourlyTrendAdapter(activity, trendRecyclerView, combinedOverview = true).apply {
             bindData(location)
         }
-        trendRecyclerView.layoutManager = TrendLayoutManager(context)
         trendRecyclerView.setLineColor(
             context.getThemeColor(com.google.android.material.R.attr.colorOutline)
         )
@@ -83,6 +88,7 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         trendRecyclerView.setKeyLineVisibility(
             SettingsManager.getInstance(context).isTrendHorizontalLinesEnabled
         )
+        restoreForecastTrendAnchor(trendRecyclerView, anchor, weather.nextHourlyForecast.map { it.date }, 0)
 
     }
 }
