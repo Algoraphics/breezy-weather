@@ -3,6 +3,7 @@ package org.breezyweather
 import breezyweather.domain.weather.model.Daily
 import breezyweather.domain.weather.model.HalfDay
 import breezyweather.domain.weather.model.Hourly
+import breezyweather.domain.weather.model.Minutely
 import breezyweather.domain.weather.model.Precipitation
 import breezyweather.domain.weather.model.Wind
 import io.kotest.matchers.shouldBe
@@ -10,6 +11,8 @@ import org.breezyweather.domain.weather.model.averageWind
 import org.breezyweather.domain.weather.model.fullDayPrecipitation
 import org.breezyweather.domain.weather.model.fullDayWind
 import org.breezyweather.domain.weather.model.hasCompletePrecipitation
+import org.breezyweather.domain.weather.model.nextRainTiming
+import org.breezyweather.domain.weather.model.RainTiming
 import org.breezyweather.unit.precipitation.Precipitation.Companion.millimeters
 import org.breezyweather.unit.speed.Speed.Companion.metersPerSecond
 import org.junit.jupiter.api.Test
@@ -17,6 +20,26 @@ import java.util.Date
 import java.util.TimeZone
 
 class RainshineDailySummaryTest {
+    private fun rainSample(minute: Int, amount: Double?, interval: Int = 15) =
+        Minutely(Date(minute * 60_000L), interval, amount?.millimeters)
+
+    @Test
+    fun rainTimingUsesNextChangeAtNativeForecastResolution() {
+        val samples = listOf(rainSample(0, 1.0), rainSample(15, 0.0), rainSample(30, 2.0))
+        samples.nextRainTiming(Date(5 * 60_000L)) shouldBe RainTiming(false, Date(15 * 60_000L))
+        samples.nextRainTiming(Date(16 * 60_000L)) shouldBe RainTiming(true, Date(30 * 60_000L))
+        samples.nextRainTiming(Date(32 * 60_000L)) shouldBe null
+    }
+
+    @Test
+    fun rainTimingRequiresCurrentAndContiguousKnownForecastData() {
+        listOf(rainSample(0, 1.0), rainSample(30, 0.0)).nextRainTiming(Date(0)) shouldBe null
+        listOf(rainSample(0, 1.0), rainSample(15, null), rainSample(30, 0.0)).nextRainTiming(Date(0)) shouldBe null
+        listOf(rainSample(0, 0.0), rainSample(15, 0.0)).nextRainTiming(Date(0)) shouldBe null
+        listOf(rainSample(0, 1.0), rainSample(15, 1.0)).nextRainTiming(Date(30 * 60_000L)) shouldBe null
+        listOf(rainSample(15, 1.0), rainSample(30, 0.0)).nextRainTiming(Date(0)) shouldBe null
+    }
+
     @Test
     fun averageWindUsesDestinationDayAndExcludesMissingHours() {
         val day = Daily(Date(0))

@@ -24,6 +24,7 @@ import org.breezyweather.R
 import org.breezyweather.common.extensions.getFormattedTime
 import org.breezyweather.common.extensions.is12Hour
 import org.breezyweather.unit.precipitation.Precipitation.Companion.millimeters
+import java.util.Date
 
 fun Minutely.getLevel(context: Context): String {
     return context.getString(
@@ -97,4 +98,28 @@ fun List<Minutely>.getContentDescription(context: Context, location: Location): 
     }
 
     return contentDescription.toString()
+}
+
+/** The next observed forecast interval transition, never extrapolated past available data. */
+internal data class RainTiming(val starting: Boolean, val time: Date)
+
+internal fun List<Minutely>.nextRainTiming(now: Date): RainTiming? {
+    fun Minutely.isWet(): Boolean? {
+        val amount = precipitationIntensity?.inMillimeters ?: return null
+        if (!amount.isFinite() || amount < 0.0 || minuteInterval <= 0) return null
+        // Keep the existing nowcast threshold; do not treat missing samples as dry.
+        return dbz?.let { it > 0 }
+    }
+    val ordered = sortedBy { it.date }
+    val index = ordered.indexOfFirst { it.date <= now && now < it.endingDate }
+    if (index < 0) return null
+    val wetNow = ordered[index].isWet() ?: return null
+    var end = ordered[index].endingDate
+    for (sample in ordered.drop(index + 1)) {
+        if (sample.date != end) return null // No timing estimate across a data gap.
+        val wet = sample.isWet() ?: return null
+        if (wet != wetNow) return RainTiming(starting = wet, time = sample.date)
+        end = sample.endingDate
+    }
+    return null // The rain never changes within this forecast; don't invent a stop time.
 }

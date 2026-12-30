@@ -29,7 +29,7 @@ enum class CardDisplay(
     val configure: ((Activity) -> Unit)? = null,
 ) : BaseEnum {
 
-    CARD_NOWCAST("nowcast", R.string.precipitation_nowcasting),
+    CARD_NOWCAST("nowcast", R.string.rainshine_precipitation_timing),
     CARD_DAILY_FORECAST(
         "daily_forecast",
         R.string.daily_forecast,

@@ -25,7 +25,6 @@ import breezyweather.domain.location.model.Location
 import org.breezyweather.common.extensions.toCalendarWithTimeZone
 import org.breezyweather.common.options.appearance.CardDisplay
 import org.breezyweather.domain.settings.SettingsManager
-import org.breezyweather.domain.weather.model.hasMinutelyPrecipitation
 import org.breezyweather.domain.weather.model.isIndexValid
 import org.breezyweather.domain.weather.model.validAirQuality
 import org.breezyweather.ui.main.MainActivity
@@ -108,11 +107,8 @@ class MainAdapter(
                 mViewTypeList.add(ViewType.ALERT)
             }
             for (c in cardDisplayList) {
-                if (c === CardDisplay.CARD_NOWCAST &&
-                    (!weather.hasMinutelyPrecipitation || weather.minutelyForecast.size < 3)
-                ) {
-                    continue
-                }
+                // The existing nowcast option now controls a small line in the header.
+                if (c === CardDisplay.CARD_NOWCAST) continue
                 if (c === CardDisplay.CARD_DAILY_FORECAST && weather.dailyForecast.isEmpty()) {
                     continue
                 }

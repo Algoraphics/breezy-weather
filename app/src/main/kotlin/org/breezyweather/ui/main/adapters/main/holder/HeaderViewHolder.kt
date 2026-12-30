@@ -31,12 +31,17 @@ import org.breezyweather.BreezyWeather
 import org.breezyweather.R
 import org.breezyweather.common.extensions.currentLocale
 import org.breezyweather.common.extensions.formatMeasure
+import org.breezyweather.common.extensions.getFormattedTime
+import org.breezyweather.common.extensions.is12Hour
+import org.breezyweather.common.options.appearance.CardDisplay
+import org.breezyweather.domain.weather.model.nextRainTiming
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.ui.common.widgets.NumberAnimTextView
 import org.breezyweather.ui.main.widgets.TextRelativeClock
 import org.breezyweather.ui.theme.resource.providers.ResourceProvider
 import org.breezyweather.unit.formatting.UnitWidth
 import org.breezyweather.unit.formatting.format
+import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -50,9 +55,50 @@ class HeaderViewHolder(parent: ViewGroup) : AbstractMainViewHolder(
     private val mTemperature: NumberAnimTextView = itemView.findViewById(R.id.container_main_header_temperature_value)
     private val mTemperatureUnitView: TextView = itemView.findViewById(R.id.container_main_header_temperature_unit)
     private val mWeatherText: TextView = itemView.findViewById(R.id.container_main_header_weather_condition_description)
+    private val mRainTiming: TextView = itemView.findViewById(R.id.container_main_header_rain_timing)
+    private var timingLocation: Location? = null
+    private val refreshRainTiming = Runnable { updateRainTiming() }
     private val mFeelsLike: TextView = itemView.findViewById(R.id.container_main_header_feels_like)
     private var mTemperatureFrom = 0
     private var mTemperatureTo = 0
+
+    init {
+        itemView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = updateRainTiming()
+            override fun onViewDetachedFromWindow(view: View) {
+                mRainTiming.removeCallbacks(refreshRainTiming)
+            }
+        })
+    }
+
+    private fun updateRainTiming() {
+        mRainTiming.removeCallbacks(refreshRainTiming)
+        val location = timingLocation
+        val now = Date()
+        val timing = location?.weather?.minutelyForecast?.nextRainTiming(now)
+        if (location == null || timing == null ||
+            CardDisplay.CARD_NOWCAST !in SettingsManager.getInstance(itemView.context).cardDisplayList
+        ) {
+            mRainTiming.visibility = View.GONE
+            return
+        }
+        val context = itemView.context
+        mRainTiming.text = context.getString(
+            if (timing.starting) R.string.rainshine_precipitation_starting_at else R.string.rainshine_precipitation_stopping_at,
+            timing.time.getFormattedTime(location, context, context.is12Hour)
+        )
+        mRainTiming.visibility = View.VISIBLE
+        if (itemView.isAttachedToWindow) {
+            // Don't leave an expired start/stop time on-screen if the forecast stays open.
+            mRainTiming.postDelayed(refreshRainTiming, (timing.time.time - now.time).coerceAtLeast(0L) + 50L)
+        }
+    }
+
+    override fun onRecycleView() {
+        mRainTiming.removeCallbacks(refreshRainTiming)
+        timingLocation = null
+        super.onRecycleView()
+    }
 
     @SuppressLint("SetTextI18n")
     override fun onBindView(
@@ -63,6 +109,8 @@ class HeaderViewHolder(parent: ViewGroup) : AbstractMainViewHolder(
         itemAnimationEnabled: Boolean,
     ) {
         super.onBindView(context, location, provider, listAnimationEnabled, itemAnimationEnabled)
+        timingLocation = location
+        updateRainTiming()
 
         if (BreezyWeather.instance.debugMode) {
             timezoneText.visibility = View.VISIBLE
