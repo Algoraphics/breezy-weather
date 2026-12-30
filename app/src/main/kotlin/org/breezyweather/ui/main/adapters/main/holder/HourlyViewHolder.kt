@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.breezyweather.sources.openmeteo.RainshineHistoryRepository
 import org.breezyweather.sources.openmeteo.RainshineHistoryRange
+import java.time.ZonedDateTime
 import java.util.Date
 import androidx.core.content.ContextCompat
 import breezyweather.domain.location.model.Location
@@ -90,7 +91,9 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         nowButton.isEnabled = false
         nowButton.setOnClickListener(null)
         val weather = location.weather ?: return
-        val today = historyToday(location)
+        val now = ZonedDateTime.now(location.timeZone.toZoneId())
+        val historyStart = now.minusHours(24)
+        val historyCutoff = historyStart.toInstant().toEpochMilli()
         val summary = weather.current?.hourlyForecast.orEmpty()
         subtitle.text = summary
         subtitle.visibility = if (summary.isEmpty()) View.GONE else View.VISIBLE
@@ -105,7 +108,11 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         }
 
         fun render(history: RainshineHistoryRange?, previous: ForecastTrendAnchor?) {
-            val hours = if (history == null) weather.nextHourlyForecast else mergeHistoryHours(location, history, nextOnly = true)
+            val hours = if (history == null) {
+                weather.nextHourlyForecast
+            } else {
+                mergeHistoryHours(location, history, nextOnly = true).filter { it.date.time >= historyCutoff }
+            }
             displayDates = hours.map { it.date }
             trendRecyclerView.adapter = HourlyTrendAdapter(activity, trendRecyclerView, combinedOverview = true).apply {
                 bindData(location, hours)
@@ -120,7 +127,9 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         render(historyRange, anchor)
         historyJob = activity.lifecycleScope.launch {
             try {
-                val range = RainshineHistoryRepository.loadRange(activity.applicationContext, location, today.minusDays(14), today)
+                val range = RainshineHistoryRepository.loadRange(
+                    activity.applicationContext, location, historyStart.toLocalDate(), now.toLocalDate()
+                )
                 if (historyKey != point) return@launch
                 val currentAnchor = captureForecastTrendAnchor(trendRecyclerView, displayDates)
                 historyRange = range
