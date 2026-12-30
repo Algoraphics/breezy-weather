@@ -26,6 +26,7 @@ import org.breezyweather.R
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.domain.weather.model.getRiseProgress
 import org.breezyweather.sources.SourceManager
+import java.util.Locale
 
 fun Location.getPlace(context: Context, showCurrentPositionInPriority: Boolean = false): String {
     if (showCurrentPositionInPriority && isCurrentPosition) {
@@ -41,6 +42,50 @@ fun Location.getPlace(context: Context, showCurrentPositionInPriority: Boolean =
         return context.getString(R.string.location_current)
     }
     return "$latitude, $longitude"
+}
+
+
+private val usStateNames = mapOf(
+    "ALABAMA" to "AL", "ALASKA" to "AK", "ARIZONA" to "AZ", "ARKANSAS" to "AR",
+    "CALIFORNIA" to "CA", "COLORADO" to "CO", "CONNECTICUT" to "CT", "DELAWARE" to "DE",
+    "FLORIDA" to "FL", "GEORGIA" to "GA", "HAWAII" to "HI", "IDAHO" to "ID",
+    "ILLINOIS" to "IL", "INDIANA" to "IN", "IOWA" to "IA", "KANSAS" to "KS",
+    "KENTUCKY" to "KY", "LOUISIANA" to "LA", "MAINE" to "ME", "MARYLAND" to "MD",
+    "MASSACHUSETTS" to "MA", "MICHIGAN" to "MI", "MINNESOTA" to "MN", "MISSISSIPPI" to "MS",
+    "MISSOURI" to "MO", "MONTANA" to "MT", "NEBRASKA" to "NE", "NEVADA" to "NV",
+    "NEW HAMPSHIRE" to "NH", "NEW JERSEY" to "NJ", "NEW MEXICO" to "NM", "NEW YORK" to "NY",
+    "NORTH CAROLINA" to "NC", "NORTH DAKOTA" to "ND", "OHIO" to "OH", "OKLAHOMA" to "OK",
+    "OREGON" to "OR", "PENNSYLVANIA" to "PA", "RHODE ISLAND" to "RI", "SOUTH CAROLINA" to "SC",
+    "SOUTH DAKOTA" to "SD", "TENNESSEE" to "TN", "TEXAS" to "TX", "UTAH" to "UT",
+    "VERMONT" to "VT", "VIRGINIA" to "VA", "WASHINGTON" to "WA", "WEST VIRGINIA" to "WV",
+    "WISCONSIN" to "WI", "WYOMING" to "WY", "DISTRICT OF COLUMBIA" to "DC",
+    "PUERTO RICO" to "PR", "GUAM" to "GU", "AMERICAN SAMOA" to "AS",
+    "U.S. VIRGIN ISLANDS" to "VI", "NORTHERN MARIANA ISLANDS" to "MP"
+)
+
+/** A compact administrative region on the forecast title, without guessing from coordinates. */
+internal fun Location.forecastTitleWithRegion(place: String): String {
+    val country = countryCode?.uppercase(Locale.ROOT)
+    val state = admin1?.trim()?.takeIf { it.isNotEmpty() }
+    val territories = setOf("PR", "GU", "AS", "VI", "MP")
+    val region = when {
+        country != null && country in territories -> country
+        country == "US" -> {
+            val code = admin1Code?.trim()?.uppercase(Locale.ROOT)?.removePrefix("US-")?.removePrefix("US.")
+            code?.takeIf { it in usStateNames.values }
+                ?: state?.uppercase(Locale.ROOT)?.let { name ->
+                    usStateNames[name] ?: name.takeIf { it in usStateNames.values }
+                }
+                ?: state
+        }
+        else -> state
+    } ?: return place
+    if (place.isBlank()) return region
+    val suffix = place.substringAfterLast(',').trim()
+    // Preserve a user-supplied state suffix instead of appending it a second time.
+    val alreadyQualified = ',' in place && (suffix.equals(region, true) || suffix.equals(state, true))
+    if (alreadyQualified || place.equals(region, true)) return place
+    return "$place, $region"
 }
 
 val Location.isDaylight: Boolean

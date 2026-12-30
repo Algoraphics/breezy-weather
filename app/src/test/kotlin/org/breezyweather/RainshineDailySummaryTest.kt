@@ -1,5 +1,7 @@
 package org.breezyweather
 
+import breezyweather.domain.location.model.Location
+import org.breezyweather.domain.location.model.forecastTitleWithRegion
 import breezyweather.domain.weather.model.Daily
 import breezyweather.domain.weather.model.HalfDay
 import breezyweather.domain.weather.model.Hourly
@@ -30,6 +32,16 @@ import java.util.Date
 import java.util.TimeZone
 
 class RainshineDailySummaryTest {
+    @Test
+    fun forecastTitleAddsKnownRegionWithoutRepeatingIt() {
+        Location(countryCode = "US", admin1 = "California").forecastTitleWithRegion("Millbrae") shouldBe "Millbrae, CA"
+        Location(countryCode = "US", admin1Code = "US-FL").forecastTitleWithRegion("Miami") shouldBe "Miami, FL"
+        Location(countryCode = "US", admin1 = "New York").forecastTitleWithRegion("New York") shouldBe "New York, NY"
+        Location(countryCode = "US", admin1 = "California").forecastTitleWithRegion("Millbrae, CA") shouldBe "Millbrae, CA"
+        Location(countryCode = "CA", admin1 = "Ontario").forecastTitleWithRegion("Toronto") shouldBe "Toronto, Ontario"
+        Location(countryCode = "US").forecastTitleWithRegion("Mountain") shouldBe "Mountain"
+    }
+
     @Test
     fun overlayCatalogUsesAdvertisedNdfdTimesAndCorrectWeatherFields() {
         val xml = """

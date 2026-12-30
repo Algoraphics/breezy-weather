@@ -49,6 +49,7 @@ import org.breezyweather.common.extensions.setSystemBarStyle
 import org.breezyweather.common.options.appearance.BackgroundAnimationMode
 import org.breezyweather.databinding.FragmentHomeBinding
 import org.breezyweather.domain.location.model.getPlace
+import org.breezyweather.domain.location.model.forecastTitleWithRegion
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.ui.common.widgets.SwipeSwitchLayout
 import org.breezyweather.ui.common.widgets.ForecastSwipeDestination
@@ -427,7 +428,7 @@ class HomeFragment : MainModuleFragment() {
         // - On the right on tablet because on the left it would be confused with the action icon
         binding.toolbar.title =
             (if (location?.isCurrentPosition == true && !requireContext().isTabletDevice) "⊙ " else "") +
-            (location?.getPlace(requireContext()) ?: "") +
+            (location?.let { it.forecastTitleWithRegion(it.getPlace(requireContext())) } ?: "") +
             (if (location?.isCurrentPosition == true && requireContext().isTabletDevice) " ⊙" else "")
 
         weatherView.setWeather(backgroundWeatherKind, daylight, requireContext().isDarkMode)
