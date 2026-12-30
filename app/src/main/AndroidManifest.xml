@@ -107,6 +107,7 @@
             android:name=".ui.main.MainActivity"
             android:label="@string/brand_name"
             android:theme="@style/BreezyWeatherTheme.Main"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

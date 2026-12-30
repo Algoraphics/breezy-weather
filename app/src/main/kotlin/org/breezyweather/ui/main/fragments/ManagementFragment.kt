@@ -35,7 +35,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -93,6 +93,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -298,8 +299,9 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // Scaffold safeDrawing already includes the IME. Consume its padding once.
                     .padding(paddings)
-                    .imePadding()
+                    .consumeWindowInsets(paddings)
                     .padding(horizontal = dimensionResource(R.dimen.normal_margin))
             ) {
                 OutlinedTextField(
@@ -367,9 +369,11 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                                 ) {
                                     Text(result.getPlace(requireContext()),
                                         style = MaterialTheme.typography.bodyLarge,
+                                        fontSize = 18.sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(result.administrationLevels(),
                                         style = MaterialTheme.typography.bodySmall,
+                                        fontSize = 14.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
