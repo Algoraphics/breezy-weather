@@ -12,6 +12,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -71,6 +72,8 @@ internal class WeatherLayerPanel(
     private var blurGeneration = 0
     private var inCoverage = true
     private var dragging = false
+    private var scrubQueued = false
+    private var lastScrubRender = 0L
     private var updatingSlider = false
 
     private val menuShell = FrameLayout(activity).apply {
@@ -134,6 +137,18 @@ internal class WeatherLayerPanel(
         if (active() && followNow && selected != WeatherOverlay.NONE) loadFrames(keepExisting = true)
     }
     private val settle = Runnable { selectFrame(seek.progress, byUser = true) }
+    private val scrub = Runnable {
+        scrubQueued = false
+        if (dragging && active()) {
+            lastScrubRender = SystemClock.uptimeMillis()
+            renderFrame()
+        }
+    }
+
+    private fun cancelScrub() {
+        handler.removeCallbacks(scrub)
+        scrubQueued = false
+    }
 
     val timelineHeight: Int
         get() = if (timeline.visibility == View.VISIBLE) timeline.height else 0
@@ -179,6 +194,8 @@ internal class WeatherLayerPanel(
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(bar: SeekBar) {
                 dragging = true
+                cancelScrub()
+                lastScrubRender = 0L
                 handler.removeCallbacks(settle)
                 handler.removeCallbacks(refresh)
             }
@@ -187,15 +204,22 @@ internal class WeatherLayerPanel(
                 frameIndex = progress.coerceIn(0, (frames.size - 1).coerceAtLeast(0))
                 followNow = false
                 updateStatus()
-                // For drag gestures, display the time immediately and request just the final frame.
-                // Debounce keyboard/accessibility step changes as well.
-                if (!dragging) {
+                // Coalesce rapid drag positions to the latest requested frame, rather
+                // than queueing intermediate tile loads that are already obsolete.
+                if (dragging) {
+                    if (!scrubQueued) {
+                        scrubQueued = true
+                        val wait = (150L - (SystemClock.uptimeMillis() - lastScrubRender)).coerceAtLeast(0L)
+                        handler.postDelayed(scrub, wait)
+                    }
+                } else {
                     handler.removeCallbacks(settle)
                     handler.postDelayed(settle, 180)
                 }
             }
             override fun onStopTrackingTouch(bar: SeekBar) {
                 dragging = false
+                cancelScrub()
                 selectFrame(bar.progress, byUser = true)
             }
         })
@@ -344,6 +368,7 @@ internal class WeatherLayerPanel(
         loadJob = null
         loading = false
         dragging = false
+        cancelScrub()
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(settle)
         clearRendered()
@@ -363,6 +388,8 @@ internal class WeatherLayerPanel(
         if (selected == overlay) return
         ++loadGeneration
         loadJob?.cancel()
+        dragging = false
+        cancelScrub()
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(settle)
         clearRendered()
@@ -515,8 +542,7 @@ internal class WeatherLayerPanel(
                 val actual = if (frame.timelineMillis != frame.timeMillis && frame.timeMillis != null)
                     " · observed " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(frame.timeMillis))
                 else ""
-                val freshness = if (dragging) " · " + activity.getString(R.string.rainshine_layer_release_to_load)
-                    else if (loading) " · " + activity.getString(R.string.rainshine_layer_loading)
+                val freshness = if (loading) " · " + activity.getString(R.string.rainshine_layer_loading)
                     else if (unavailable) " · " + activity.getString(R.string.rainshine_layer_unavailable)
                     else ""
                 val coverage = if (!inCoverage) "\n" + activity.getString(R.string.rainshine_layer_coverage) else ""
