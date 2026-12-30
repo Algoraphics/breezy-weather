@@ -12,6 +12,7 @@ import org.breezyweather.common.extensions.dpToPx
 import org.breezyweather.common.extensions.fontScaleToApply
 import org.breezyweather.common.extensions.getTypefaceFromTextAppearance
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 internal class ForecastOverviewRows(private val context: Context) {
     private val paint = textPaint(context)
@@ -28,7 +29,7 @@ internal class ForecastOverviewRows(private val context: Context) {
     private var arrowTop = 0f
 
     companion object {
-        private const val BOTTOM_PADDING_REDUCTION_DP = 8f
+        private const val BOTTOM_PADDING_REDUCTION_DP = 3f
         private fun textPaint(context: Context) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
             textSize = (context.dpToPx(12f) * context.fontScaleToApply).toFloat()
@@ -43,6 +44,18 @@ internal class ForecastOverviewRows(private val context: Context) {
                 4 * context.dpToPx(2f) + context.dpToPx(16f).toInt()
             return context.resources.getDimensionPixelSize(baseHeightRes) + ceil(extra).toInt() -
                 context.dpToPx(BOTTOM_PADDING_REDUCTION_DP).toInt()
+        }
+
+        // Both overview charts have the same plot margins. The daily column has
+        // one extra date row, so subtract its actual scaled height from hourly.
+        fun matchedHourlyHeight(context: Context): Int {
+            val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = context.getTypefaceFromTextAppearance(R.style.content_text)
+                textSize = context.resources.getDimensionPixelSize(R.dimen.content_text_size).toFloat()
+            }
+            val metrics = datePaint.fontMetrics
+            val dateRowHeight = metrics.bottom - metrics.top + 2 * context.dpToPx(2f)
+            return expandedHeight(context, R.dimen.daily_trend_item_height) - dateRowHeight.roundToInt()
         }
     }
 

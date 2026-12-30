@@ -41,7 +41,7 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
 
     init {
         trendRecyclerView.layoutParams = trendRecyclerView.layoutParams.apply {
-            height = ForecastOverviewRows.expandedHeight(itemView.context, R.dimen.hourly_trend_item_height)
+            height = ForecastOverviewRows.matchedHourlyHeight(itemView.context)
         }
         trendRecyclerView.setHasFixedSize(true)
     }
