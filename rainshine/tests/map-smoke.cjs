@@ -99,7 +99,10 @@ console.log('Native map source wiring checks passed (not device rendering)');
 const mainVm = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/main/MainActivityViewModel.kt','utf8');
 const management = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/main/fragments/ManagementFragment.kt','utf8');
 const refresh = fs.readFileSync('app/src/main/kotlin/org/breezyweather/sources/RefreshHelper.kt','utf8');
-const forecastLayout = fs.readFileSync('app/src/main/res/layout/fragment_home.xml','utf8');
+const forecastLayout = fs.readFileSync('app/src/main/res/layout/rainshine_forecast_actions.xml','utf8');
+for (const path of ['app/src/main/res/layout/fragment_home.xml', 'app/src/main/res/layout-w640dp/fragment_home.xml']) {
+    assert.match(fs.readFileSync(path,'utf8'), /layout="@layout\/rainshine_forecast_actions"/);
+}
 assert.match(management,/LaunchedEffect\(chosenResult\)[\s\S]*?viewModel\.previewSearchLocation\(location\)/);
 assert.match(mainVm,/fun previewSearchLocation\(location: Location\)[\s\S]*?openForecastPreview\(location\)/);
 assert.equal((mainActivity.match(/viewModel\.previewMapLocation\(this, latitude, longitude\)/g)||[]).length,2);
@@ -116,7 +119,7 @@ assert.match(mainVm,/fun requestPreviewWeather[\s\S]*?persist = false/);
 assert.match(refresh,/if \(persist\) \{\s*locationRepository\.insertParameters[\s\S]*?weatherRepository\.insert/);
 assert.match(mainVm,/fun toggleCurrentFavorite[\s\S]*?locationRepository\.appendFavorite/);
 assert.match(forecastLayout,/forecast_actions[\s\S]*?action_current_forecast_location[\s\S]*?action_forecast_locations[\s\S]*?action_forecast_map[\s\S]*?action_rainshine_history[\s\S]*?action_rainshine_favorite/);
-assert.match(home,/binding\.actionCurrentForecastLocation\.setOnClickListener\s*\{\s*viewModel\.jumpToCurrentLocation/);
+assert.match(home,/binding\.forecastActions\.actionCurrentForecastLocation\.setOnClickListener\s*\{\s*viewModel\.jumpToCurrentLocation/);
 assert.match(mainVm,/fun jumpToCurrentLocation[\s\S]*?it\.isCurrentPosition[\s\S]*?setLocation\(current\.formattedId\)[\s\S]*?addCurrentLocation\(context\)/);
 console.log('Search/favorite source wiring passed (not device interaction)');
 

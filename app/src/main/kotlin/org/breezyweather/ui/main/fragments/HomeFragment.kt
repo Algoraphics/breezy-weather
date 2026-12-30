@@ -208,23 +208,23 @@ class HomeFragment : MainModuleFragment() {
         }
 
         updateForecastActionLayout()
-        binding.actionCurrentForecastLocation.setOnClickListener {
+        binding.forecastActions.actionCurrentForecastLocation.setOnClickListener {
             viewModel.jumpToCurrentLocation(requireContext())
         }
-        binding.actionForecastLocations.setOnClickListener { callback?.onManageIconClicked() }
-        binding.actionForecastMap.setOnClickListener { callback?.onForecastMapClicked() }
-        binding.actionRainshineHistory.setOnClickListener {
+        binding.forecastActions.actionForecastLocations.setOnClickListener { callback?.onManageIconClicked() }
+        binding.forecastActions.actionForecastMap.setOnClickListener { callback?.onForecastMapClicked() }
+        binding.forecastActions.actionRainshineHistory.setOnClickListener {
             val location = visibleForecast()
             if (location?.isUsable == true) {
                 RainshineHistoryActivity.open(requireActivity() as BreezyActivity, location)
             }
         }
-        binding.actionRainshineFavorite.setOnClickListener { viewModel.toggleCurrentFavorite() }
+        binding.forecastActions.actionRainshineFavorite.setOnClickListener { viewModel.toggleCurrentFavorite() }
         for (action in listOf(
-            binding.actionCurrentForecastLocation,
-            binding.actionForecastLocations,
-            binding.actionForecastMap,
-            binding.actionRainshineHistory
+            binding.forecastActions.actionCurrentForecastLocation,
+            binding.forecastActions.actionForecastLocations,
+            binding.forecastActions.actionForecastMap,
+            binding.forecastActions.actionRainshineHistory
         )) {
             TooltipCompat.setTooltipText(action, action.contentDescription)
         }
@@ -315,11 +315,11 @@ class HomeFragment : MainModuleFragment() {
                     Triple(current?.location.takeUnless { opening }, saved, busy)
                 }.collect { (location, saved, busy) ->
                     val usable = location?.isUsable == true
-                    binding.actionRainshineHistory.apply {
+                    binding.forecastActions.actionRainshineHistory.apply {
                         isEnabled = usable
                         alpha = if (usable) 1f else 0.4f
                     }
-                    binding.actionRainshineFavorite.apply {
+                    binding.forecastActions.actionRainshineFavorite.apply {
                         visibility = if (location?.let { it.isCurrentPosition || it.isUsable } == true) {
                             View.VISIBLE
                         } else {
@@ -376,7 +376,7 @@ class HomeFragment : MainModuleFragment() {
 
     // In portrait the controls share the header's space. In landscape they stay beside the cards.
     private fun positionForecastActions() {
-        val actions = binding.forecastActions
+        val actions = binding.forecastActions.root
         val recycler = binding.recyclerView
         if (recycler.height == 0) return
 

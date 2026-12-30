@@ -27,9 +27,7 @@
                 android:background="@android:color/transparent"
                 android:elevation="0dp"
                 android:paddingEnd="@dimen/small_margin"
-                app:navigationIcon="@drawable/ic_list"
-                app:navigationContentDescription="@string/action_location_list"
-                app:navigationIconTint="?attr/colorSurfaceInverse"
+                app:contentInsetStart="56dp"
                 app:titleTextColor="?attr/colorSurfaceInverse"
                 app:titleTextAppearance="?attr/textAppearanceHeadline6"
                 tools:ignore="RtlSymmetry" />
@@ -88,5 +86,9 @@
         </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
     </LinearLayout>
+
+    <include
+        android:id="@+id/forecast_actions"
+        layout="@layout/rainshine_forecast_actions" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
