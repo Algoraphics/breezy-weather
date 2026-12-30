@@ -127,6 +127,8 @@ assert.match(backdrop,/RenderEffect\.createBlurEffect/);
 assert.match(backdrop,/drawRenderNode\(mapContent\)/);
 assert.equal(backdrop.includes('Bitmap'),false,'The map backdrop stays in the hardware drawing pipeline');
 assert.match(panel,/setImageResource\(R\.drawable\.ic_rainshine_jump_to_now\)/);
+assert.match(panel,/nowButton\.background = InsetDrawable\(chipBackground\(followNow\), dp\(6\)\)/);
+assert.match(panel,/sliderRow\.addView\(nowButton, LinearLayout\.LayoutParams\(dp\(48\), dp\(48\)\)\)/);
 assert.match(panel,/ruler\.showFrames\(frames\.map \{ it\.timelineMillis \}, frameIndex\)/);
 assert.match(native,/TileOperation\.EndParse -> weatherLayers\?\.onTileData/);
 assert.match(native,/OnDidFinishRenderingFrameListener \{ fully, _, _ ->/);

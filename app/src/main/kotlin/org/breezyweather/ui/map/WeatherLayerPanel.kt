@@ -7,6 +7,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -580,7 +581,7 @@ internal class WeatherLayerPanel(
         TooltipCompat.setTooltipText(nowButton, label)
         nowButton.isEnabled = !loading
         nowButton.alpha = if (loading) 0.45f else 1f
-        nowButton.background = chipBackground(followNow)
+        nowButton.background = InsetDrawable(chipBackground(followNow), dp(6))
         updateStatus()
     }
 
