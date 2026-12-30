@@ -20,6 +20,13 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.breezyweather.sources.openmeteo.RainshineHistoryRepository
+import org.breezyweather.sources.openmeteo.RainshineHistoryRange
+import java.util.Date
 import androidx.core.content.ContextCompat
 import breezyweather.domain.location.model.Location
 import org.breezyweather.R
@@ -39,6 +46,21 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
     private val subtitle: TextView = itemView.findViewById(R.id.hourly_block_subtitle)
     private val trendRecyclerView: TrendRecyclerView = itemView.findViewById(R.id.hourly_block_trendRecyclerView)
 
+    private var historyJob: Job? = null
+    private var historyKey: String? = null
+    private var historyRange: RainshineHistoryRange? = null
+    private var displayDates: List<Date> = emptyList()
+
+    override fun onRecycleView() {
+        historyJob?.cancel()
+        historyJob = null
+        historyKey = null
+        historyRange = null
+        displayDates = emptyList()
+        mLocation = null
+        super.onRecycleView()
+    }
+
     init {
         trendRecyclerView.layoutParams = trendRecyclerView.layoutParams.apply {
             height = ForecastOverviewRows.matchedHourlyHeight(itemView.context)
@@ -57,38 +79,55 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         selectedTab: String?,
         setSelectedTab: (String?) -> Unit,
     ) {
-        val prior = mLocation?.takeIf { it.formattedId == location.formattedId }
-        val anchor = prior?.weather?.nextHourlyForecast?.map { it.date }?.let {
-            captureForecastTrendAnchor(trendRecyclerView, it)
-        }
+        val point = historyPointKey(location)
+        val samePoint = mLocation?.let(::historyPointKey) == point
+        val anchor = if (samePoint) captureForecastTrendAnchor(trendRecyclerView, displayDates) else null
+        historyJob?.cancel()
+        if (historyKey != point) historyRange = null
+        historyKey = point
         super.onBindView(activity, location, provider, listAnimationEnabled, itemAnimationEnabled)
-
         val weather = location.weather ?: return
+        val today = historyToday(location)
+        val summary = weather.current?.hourlyForecast.orEmpty()
+        subtitle.text = summary
+        subtitle.visibility = if (summary.isEmpty()) View.GONE else View.VISIBLE
 
-        if (weather.current?.hourlyForecast.isNullOrEmpty()) {
-            subtitle.visibility = View.GONE
-        } else {
-            subtitle.visibility = View.VISIBLE
-            subtitle.text = weather.current?.hourlyForecast
+        fun render(history: RainshineHistoryRange?, previous: ForecastTrendAnchor?) {
+            val hours = if (history == null) weather.nextHourlyForecast else mergeHistoryHours(location, history, nextOnly = true)
+            displayDates = hours.map { it.date }
+            val currentPosition = displayDates.indexOfFirst { it.time >= System.currentTimeMillis() - 3600000L }.coerceAtLeast(0)
+            trendRecyclerView.adapter = HourlyTrendAdapter(activity, trendRecyclerView, combinedOverview = true).apply {
+                bindData(location, hours)
+            }
+            restoreForecastTrendAnchor(trendRecyclerView, previous, displayDates, currentPosition)
         }
-
-        val trendAdapter = HourlyTrendAdapter(activity, trendRecyclerView, combinedOverview = true).apply {
-            bindData(location)
+        trendRecyclerView.setLineColor(context.getThemeColor(com.google.android.material.R.attr.colorOutline))
+        trendRecyclerView.setTextColor(ContextCompat.getColor(context,
+            if (ThemeManager.isLightTheme(context, location)) R.color.colorTextGrey else R.color.colorTextGrey2nd))
+        trendRecyclerView.setKeyLineVisibility(SettingsManager.getInstance(context).isTrendHorizontalLinesEnabled)
+        render(historyRange, anchor)
+        historyJob = activity.lifecycleScope.launch {
+            try {
+                val range = RainshineHistoryRepository.loadRange(activity.applicationContext, location, today.minusDays(14), today)
+                if (historyKey != point) return@launch
+                val currentAnchor = captureForecastTrendAnchor(trendRecyclerView, displayDates)
+                historyRange = range
+                render(range, currentAnchor ?: anchor)
+                if (range.hasGaps) {
+                    subtitle.text = listOf(summary, "Some past weather unavailable").filter { it.isNotBlank() }.joinToString("\n")
+                    subtitle.visibility = View.VISIBLE
+                } else {
+                    subtitle.text = summary
+                    subtitle.visibility = if (summary.isEmpty()) View.GONE else View.VISIBLE
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (historyKey == point && historyRange == null) {
+                    subtitle.text = listOf(summary, "Past weather unavailable").filter { it.isNotBlank() }.joinToString("\n")
+                    subtitle.visibility = View.VISIBLE
+                }
+            }
         }
-        trendRecyclerView.setLineColor(
-            context.getThemeColor(com.google.android.material.R.attr.colorOutline)
-        )
-        trendRecyclerView.setTextColor(
-            ContextCompat.getColor(
-                context,
-                if (ThemeManager.isLightTheme(context, location)) R.color.colorTextGrey else R.color.colorTextGrey2nd
-            )
-        )
-        trendRecyclerView.adapter = trendAdapter
-        trendRecyclerView.setKeyLineVisibility(
-            SettingsManager.getInstance(context).isTrendHorizontalLinesEnabled
-        )
-        restoreForecastTrendAnchor(trendRecyclerView, anchor, weather.nextHourlyForecast.map { it.date }, 0)
-
     }
 }

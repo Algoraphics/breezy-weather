@@ -20,6 +20,7 @@ import android.content.Context
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
 import breezyweather.domain.location.model.Location
+import breezyweather.domain.weather.model.Hourly
 import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.extensions.getHour
@@ -45,15 +46,15 @@ abstract class AbsHourlyTrendAdapter(
             location: Location,
             talkBackBuilder: StringBuilder,
             position: Int,
+            hourly: Hourly = location.weather!!.nextHourlyForecast[position],
+            isFirst: Boolean = position == 0,
         ) {
             val context = itemView.context
-            val weather = location.weather!!
-            val hourly = weather.nextHourlyForecast[position]
             talkBackBuilder
                 .append(context.getString(org.breezyweather.unit.R.string.locale_separator))
                 .append(hourly.date.getHour(location, activity))
             hourlyItem.setHourText(hourly.date.getHour(location, activity))
-            val useAccentColorForDate = position == 0 || hourly.date.getHourIn24Format(location) == "0"
+            val useAccentColorForDate = isFirst || hourly.date.getHourIn24Format(location) == "0"
             hourlyItem.setTextColor(
                 context.getThemeColor(if (useAccentColorForDate) R.attr.colorTitleText else R.attr.colorBodyText)
             )

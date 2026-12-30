@@ -34,6 +34,7 @@ import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerViewAdapter
 import org.breezyweather.ui.common.widgets.trend.item.DailyTrendItemView
 import java.util.Date
+import java.time.LocalDate
 
 abstract class AbsDailyTrendAdapter(
     val activity: BreezyActivity,
@@ -53,7 +54,9 @@ abstract class AbsDailyTrendAdapter(
             val context = itemView.context
             val weather = location.weather
             val daily = weather!!.dailyForecast[position]
-            val todayIndex = weather.todayIndex
+            val todayIndex = weather.dailyForecast.indexOfFirst {
+                it.date.toInstant().atZone(location.timeZone.toZoneId()).toLocalDate() == LocalDate.now(location.timeZone.toZoneId())
+            }.takeIf { it >= 0 }
             talkBackBuilder.append(context.getString(org.breezyweather.unit.R.string.locale_separator))
             if (todayIndex != null) {
                 when (position) {

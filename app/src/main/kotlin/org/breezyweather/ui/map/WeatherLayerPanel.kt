@@ -4,12 +4,8 @@
 package org.breezyweather.ui.map
 
 import android.app.Activity
-import android.graphics.Bitmap
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -17,7 +13,6 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -48,7 +43,7 @@ internal class WeatherLayerPanel(
     private val selectTopo: (Boolean) -> Unit,
     private val onTimelineLayoutChanged: () -> Unit,
     initiallyShown: Boolean,
-    private val captureMap: ((Bitmap, View) -> Unit) -> Unit,
+    private val onWeatherCreditChanged: (WeatherMapFrame?) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
@@ -60,7 +55,20 @@ internal class WeatherLayerPanel(
     private var topInset = 0
     private var bottomInset = 0
     private var style: Style? = null
-    private var renderedUrl: String? = null
+    // At most two overlay sources: current frame and one loading successor.
+    private data class RasterBuffer(val frame: WeatherMapFrame, val id: Long) {
+        val sourceId = "rainshine-weather-source-$id"
+        val layerId = "rainshine-weather-layer-$id"
+        val startedAt = SystemClock.uptimeMillis()
+        var tileDataSeen = false
+        var renderingStarted = false
+        var tileError = false
+    }
+    private var serial = 0L
+    private var displayed: RasterBuffer? = null
+    private var pending: RasterBuffer? = null
+    private var promoteQueued = false
+    private var pendingTimeout: Runnable? = null
     private var selected = WeatherOverlay.NONE
     private var frames = emptyList<WeatherMapFrame>()
     private var frameIndex = 0
@@ -69,30 +77,19 @@ internal class WeatherLayerPanel(
     private var loading = false
     private var unavailable = false
     private var failureDetail: String? = null
-    private var blurGeneration = 0
     private var inCoverage = true
     private var dragging = false
     private var scrubQueued = false
     private var lastScrubRender = 0L
     private var updatingSlider = false
 
-    private val menuShell = FrameLayout(activity).apply {
-        background = rounded(0x01ffffff, 18)
-        clipToOutline = true
-        elevation = dp(8).toFloat()
-        visibility = View.GONE
-        isClickable = true
-    }
-    private val blurredMap = ImageView(activity).apply {
-        scaleType = ImageView.ScaleType.FIT_XY
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            setRenderEffect(RenderEffect.createBlurEffect(dp(16).toFloat(), dp(16).toFloat(), Shader.TileMode.CLAMP))
-        }
-    }
+    // A live translucent surface, not a delayed screenshot of the map.
+    // Same tint and corner treatment for both panels so tiles stay in sync.
     private val menu = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(0x80ffffff.toInt(), 18)
+        background = panelBackground()
+        elevation = dp(6).toFloat()
+        visibility = View.GONE
         setPadding(dp(12), dp(10), dp(12), dp(12))
         isClickable = true
     }
@@ -108,17 +105,24 @@ internal class WeatherLayerPanel(
 
     private val timeline = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(0xeeffffff.toInt(), 16)
-        elevation = dp(5).toFloat()
+        background = panelBackground()
+        elevation = dp(6).toFloat()
         setPadding(dp(10), dp(5), dp(10), dp(5))
         visibility = View.GONE
         isClickable = true
     }
     private val status = TextView(activity).apply {
-        textSize = 12f
+        textSize = 16f
         setTextColor(0xff142637.toInt())
-        maxLines = 3
+        maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
+    }
+    private val diagnostic = TextView(activity).apply {
+        textSize = 11f
+        setTextColor(0xff384958.toInt())
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        visibility = View.GONE
     }
     private val nowButton = chip(activity.getString(R.string.rainshine_layer_now))
     private val previousButton = chip("‹").apply {
@@ -176,6 +180,7 @@ internal class WeatherLayerPanel(
         topRow.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
         topRow.addView(nowButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
         timeline.addView(topRow)
+        timeline.addView(diagnostic)
         val sliderRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
         sliderRow.addView(previousButton, LinearLayout.LayoutParams(dp(36), dp(38)))
         sliderRow.addView(seek, LinearLayout.LayoutParams(0, dp(38), 1f))
@@ -224,12 +229,7 @@ internal class WeatherLayerPanel(
             }
         })
         root.addView(timeline, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
-        menuShell.addView(blurredMap, FrameLayout.LayoutParams(-1, -1))
-        menuShell.addView(menu, FrameLayout.LayoutParams(-1, -2))
-        root.addView(menuShell, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.END))
-        menuShell.addOnLayoutChangeListener { _, l, t, r, b, oldLeft, oldTop, oldRight, oldBottom ->
-            if (l != oldLeft || t != oldTop || r != oldRight || b != oldBottom) refreshMenuBlur()
-        }
+        root.addView(menu, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.END))
         timeline.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) onTimelineLayoutChanged()
         }
@@ -241,44 +241,21 @@ internal class WeatherLayerPanel(
     }
 
     fun toggleMenu() {
-        if (menuShell.visibility == View.VISIBLE) dismissMenu()
+        if (menu.visibility == View.VISIBLE) dismissMenu()
         else {
             updateChips()
-            menuShell.visibility = View.VISIBLE
-            menuShell.post { refreshMenuBlur() }
-        }
-    }
-
-    fun refreshMenuBlur() {
-        if (!active() || menuShell.visibility != View.VISIBLE || menuShell.width == 0 || menuShell.height == 0) return
-        val generation = ++blurGeneration
-        captureMap { bitmap, mapView ->
-            if (disposed || generation != blurGeneration || menuShell.visibility != View.VISIBLE) return@captureMap
-            if (mapView.width <= 0 || mapView.height <= 0) return@captureMap
-            val xScale = bitmap.width.toFloat() / mapView.width
-            val yScale = bitmap.height.toFloat() / mapView.height
-            val x = ((menuShell.left - mapView.left) * xScale).roundToInt().coerceIn(0, bitmap.width - 1)
-            val y = ((menuShell.top - mapView.top) * yScale).roundToInt().coerceIn(0, bitmap.height - 1)
-            val width = (menuShell.width * xScale).roundToInt().coerceIn(1, bitmap.width - x)
-            val height = (menuShell.height * yScale).roundToInt().coerceIn(1, bitmap.height - y)
-            val cropped = Bitmap.createBitmap(bitmap, x, y, width, height)
-            // Downsampling also provides a soft background on older Android versions.
-            val factor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 2 else 12
-            blurredMap.setImageBitmap(Bitmap.createScaledBitmap(cropped, (width / factor).coerceAtLeast(1),
-                (height / factor).coerceAtLeast(1), true))
+            menu.visibility = View.VISIBLE
         }
     }
 
     fun dismissMenu(): Boolean {
-        if (menuShell.visibility != View.VISIBLE) return false
-        menuShell.visibility = View.GONE
-        ++blurGeneration
-        blurredMap.setImageDrawable(null)
+        if (menu.visibility != View.VISIBLE) return false
+        menu.visibility = View.GONE
         return true
     }
 
     fun isControlAt(rawX: Float, rawY: Float): Boolean =
-        listOf(menuShell, timeline).any { view ->
+        listOf(menu, timeline).any { view ->
             if (view.visibility != View.VISIBLE || !view.isShown) false
             else {
                 val location = IntArray(2)
@@ -293,14 +270,14 @@ internal class WeatherLayerPanel(
         bottomInset = bottom
         val available = (root.width - root.paddingLeft - root.paddingRight - dp(24)).coerceAtLeast(dp(200))
         val panelWidth = minOf(dp(390), available)
-        val menuParams = menuShell.layoutParams as FrameLayout.LayoutParams
+        val menuParams = menu.layoutParams as FrameLayout.LayoutParams
         val menuBottom = bottom + dp(186)
         if (menuParams.width != panelWidth || menuParams.bottomMargin != menuBottom || menuParams.marginEnd != dp(12)) {
             menuParams.width = panelWidth
             menuParams.bottomMargin = menuBottom
             menuParams.marginEnd = dp(12)
             menuParams.marginStart = dp(12)
-            menuShell.layoutParams = menuParams
+            menu.layoutParams = menuParams
         }
         val params = timeline.layoutParams as FrameLayout.LayoutParams
         val timelineBottom = bottom + dp(12)
@@ -322,15 +299,57 @@ internal class WeatherLayerPanel(
     }
 
     fun styleLoading() {
+        // Style replacement owns disposal of the old native layers.
+        cancelPendingTimeout()
+        pending = null
+        displayed = null
+        promoteQueued = false
         style = null
-        renderedUrl = null
+        onWeatherCreditChanged(null)
     }
 
     fun styleReady(ready: Style) {
         style = ready
-        renderedUrl = null
         renderFrame()
-        refreshMenuBlur()
+    }
+
+    // A real tile received by the pending source prevents a stale fully-rendered
+    // basemap callback from promoting an overlay that hasn't loaded yet.
+    fun onTileData(sourceId: String) {
+        pending?.takeIf { it.sourceId == sourceId }?.tileDataSeen = true
+    }
+
+    fun onTileError(sourceId: String) {
+        pending?.takeIf { it.sourceId == sourceId }?.tileError = true
+    }
+
+    fun onFrameStarted() {
+        pending?.renderingStarted = true
+    }
+
+    fun onFrameRendered(fully: Boolean) {
+        val buffer = pending ?: return
+        if (fully && buffer.tileDataSeen) queuePromotion(buffer)
+    }
+
+    fun onMapIdle() {
+        val buffer = pending ?: return
+        // Idle means the map completed all tile requests and settled. This
+        // covers raster/cache paths that do not emit a per-tile parse event.
+        // Reject immediately queued idle callbacks from the preceding image.
+        if (buffer.renderingStarted && (buffer.tileDataSeen ||
+                SystemClock.uptimeMillis() - buffer.startedAt >= 40L)) queuePromotion(buffer)
+    }
+
+    private fun queuePromotion(buffer: RasterBuffer) {
+        if (!active() || buffer.tileError || promoteQueued) return
+        val ready = style ?: return
+        promoteQueued = true
+        // Avoid modifying style in the renderer's native callback stack.
+        handler.post {
+            promoteQueued = false
+            if (active() && style === ready && pending === buffer) promote(ready, buffer)
+        }
     }
 
     fun setShown(value: Boolean) {
@@ -460,13 +479,51 @@ internal class WeatherLayerPanel(
         scheduleRefresh()
     }
 
+    private fun cancelPendingTimeout() {
+        pendingTimeout?.let { handler.removeCallbacks(it) }
+        pendingTimeout = null
+    }
+
+    private fun removeBuffer(ready: Style, buffer: RasterBuffer?) {
+        if (buffer == null) return
+        runCatching { if (ready.getLayer(buffer.layerId) != null) ready.removeLayer(buffer.layerId) }
+        runCatching { if (ready.getSource(buffer.sourceId) != null) ready.removeSource(buffer.sourceId) }
+    }
+
+    private fun discardPending(ready: Style) {
+        cancelPendingTimeout()
+        removeBuffer(ready, pending)
+        pending = null
+    }
+
     private fun clearRendered() {
-        val ready = style
-        if (ready != null) runCatching {
-            if (ready.getLayer(LAYER_ID) != null) ready.removeLayer(LAYER_ID)
-            if (ready.getSource(SOURCE_ID) != null) ready.removeSource(SOURCE_ID)
+        cancelPendingTimeout()
+        style?.let { ready ->
+            removeBuffer(ready, pending)
+            removeBuffer(ready, displayed)
         }
-        renderedUrl = null
+        displayed = null
+        pending = null
+        promoteQueued = false
+        onWeatherCreditChanged(null)
+    }
+
+    private fun promote(ready: Style, buffer: RasterBuffer) {
+        val layer = ready.getLayer(buffer.layerId) as? RasterLayer ?: return
+        // Bring the fully-loaded candidate up to its final opacity before
+        // dropping the previous source; both changes occur on the UI thread.
+        layer.setProperties(rasterOpacity(buffer.frame.opacity))
+        removeBuffer(ready, displayed)
+        displayed = buffer
+        pending = null
+        cancelPendingTimeout()
+        unavailable = false
+        failureDetail = null
+        onWeatherCreditChanged(buffer.frame)
+        updateStatus()
+        // During scrubbing, don't starve downloads by continually canceling them.
+        // Load only the most recent still-requested frame next.
+        renderFrame()
     }
 
     private fun renderFrame() {
@@ -477,8 +534,14 @@ internal class WeatherLayerPanel(
             clearRendered()
             return
         }
-        if (renderedUrl == frame.tileUrl) return
-        clearRendered()
+        if (displayed?.frame?.tileUrl == frame.tileUrl) {
+            discardPending(ready)
+            updateStatus()
+            return
+        }
+        if (pending != null) return
+        val buffer = RasterBuffer(frame, ++serial)
+        pending = buffer
         runCatching {
             val tiles = TileSet("2.2.0", frame.tileUrl).apply {
                 attribution = frame.source
@@ -486,17 +549,35 @@ internal class WeatherLayerPanel(
                 setMinZoom(0f)
                 setMaxZoom(frame.maxZoom)
             }
-            ready.addSource(RasterSource(SOURCE_ID, tiles, 256))
-            val layer = RasterLayer(LAYER_ID, SOURCE_ID)
-                .withProperties(rasterOpacity(frame.opacity), rasterFadeDuration(0f))
-            // Keep town/street labels above the weather image wherever the basemap provides them.
+            ready.addSource(RasterSource(buffer.sourceId, tiles, 256))
+            // A tiny nonzero opacity keeps tile loading active. The candidate
+            // sits behind the current overlay, so there is no blank transition.
+            val layer = RasterLayer(buffer.layerId, buffer.sourceId)
+                .withProperties(rasterOpacity(if (displayed == null) frame.opacity else 0.005f), rasterFadeDuration(0f))
             val labelLayer = ready.layers.firstOrNull { it is SymbolLayer }?.id
-            if (labelLayer != null) ready.addLayerBelow(layer, labelLayer) else ready.addLayer(layer)
-            renderedUrl = frame.tileUrl
-        }.onFailure {
-            clearRendered()
-            unavailable = true
+            val below = displayed?.layerId ?: labelLayer
+            if (below != null) ready.addLayerBelow(layer, below) else ready.addLayer(layer)
+            unavailable = false
+            failureDetail = null
             updateStatus()
+            pendingTimeout = Runnable {
+                if (style === ready && pending === buffer) {
+                    // Keep the last good frame on timeout or tile error. If
+                    // the user moved on, try that latest request next instead.
+                    discardPending(ready)
+                    if (frames.getOrNull(frameIndex)?.tileUrl != frame.tileUrl) renderFrame()
+                    else {
+                        unavailable = true
+                        failureDetail = "Weather tiles did not finish loading"
+                        updateSlider()
+                    }
+                }
+            }.also { handler.postDelayed(it, 10_000L) }
+        }.onFailure {
+            discardPending(ready)
+            unavailable = true
+            failureDetail = "Weather tile source could not be added"
+            updateSlider()
         }
     }
 
@@ -520,7 +601,7 @@ internal class WeatherLayerPanel(
         nextButton.alpha = if (nextButton.isEnabled) 1f else 0.4f
         updatingSlider = false
         nowButton.text = activity.getString(
-            if (unavailable && frames.isEmpty()) R.string.rainshine_layer_retry else R.string.rainshine_layer_now
+            if (unavailable) R.string.rainshine_layer_retry else R.string.rainshine_layer_now
         )
         nowButton.isEnabled = !loading
         styleChip(nowButton, followNow)
@@ -528,27 +609,24 @@ internal class WeatherLayerPanel(
     }
 
     private fun updateStatus() {
-        val frame = frames.getOrNull(frameIndex)
-        status.text = when {
+        // The timestamp describes the visible weather image, not a newer
+        // slider target whose tiles are still being fetched.
+        val frame = displayed?.frame ?: frames.getOrNull(frameIndex)
+        val name = choices[selected]?.text?.toString().orEmpty()
+        val time = frame?.timelineMillis?.let {
+            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it))
+        } ?: if (frame != null) activity.getString(R.string.rainshine_layer_time_unknown) else ""
+        status.text = if (time.isBlank()) name else "$name · $time"
+        val details = when {
             selected == WeatherOverlay.NONE -> ""
+            unavailable -> activity.getString(R.string.rainshine_layer_unavailable) +
+                (failureDetail?.let { ": $it" } ?: "")
+            !inCoverage -> activity.getString(R.string.rainshine_layer_coverage)
             frame == null && loading -> activity.getString(R.string.rainshine_layer_loading)
-            frame == null -> activity.getString(R.string.rainshine_layer_unavailable) +
-                (failureDetail?.let { "\n$it" } ?: "")
-            else -> {
-                val time = frame.timelineMillis?.let {
-                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)) + " " +
-                        java.util.TimeZone.getDefault().getDisplayName(java.util.TimeZone.getDefault().inDaylightTime(Date(it)), java.util.TimeZone.SHORT)
-                } ?: activity.getString(R.string.rainshine_layer_time_unknown)
-                val actual = if (frame.timelineMillis != frame.timeMillis && frame.timeMillis != null)
-                    " · observed " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(frame.timeMillis))
-                else ""
-                val freshness = if (loading) " · " + activity.getString(R.string.rainshine_layer_loading)
-                    else if (unavailable) " · " + activity.getString(R.string.rainshine_layer_unavailable)
-                    else ""
-                val coverage = if (!inCoverage) "\n" + activity.getString(R.string.rainshine_layer_coverage) else ""
-                "${frame.source} · $time$actual$freshness$coverage"
-            }
+            else -> ""
         }
+        diagnostic.text = details
+        diagnostic.visibility = if (details.isBlank()) View.GONE else View.VISIBLE
     }
 
     private fun updateChips() {
@@ -592,6 +670,8 @@ internal class WeatherLayerPanel(
         styleChip(this, false)
     }
 
+    private fun panelBackground() = rounded(0xb3ffffff.toInt(), 16)
+
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
@@ -599,8 +679,4 @@ internal class WeatherLayerPanel(
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).roundToInt()
 
-    companion object {
-        private const val SOURCE_ID = "rainshine-weather-overlay-source"
-        private const val LAYER_ID = "rainshine-weather-overlay-layer"
-    }
 }

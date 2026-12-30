@@ -107,3 +107,21 @@ assert.match(refresh,/if \(persist\) \{\s*locationRepository\.insertParameters[\
 assert.match(mainVm,/fun toggleCurrentFavorite[\s\S]*?locationRepository\.appendFavorite/);
 assert.match(toolbar,/action_rainshine_favorite/);
 console.log('Search/favorite source wiring passed (not device interaction)');
+
+const panel = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/WeatherLayerPanel.kt','utf8');
+const catalog = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/WeatherLayerCatalog.kt','utf8');
+assert.equal(native.includes('snapshot {'),false,'No delayed map screenshot for the panels');
+assert.equal((panel.match(/background = panelBackground\(\)/g)||[]).length,2);
+assert.match(panel,/textSize = 16f/);
+assert.match(panel,/status\.text = if \(time\.isBlank\(\)\) name else "\$name · \$time"/);
+assert.match(native,/TileOperation\.EndParse -> weatherLayers\?\.onTileData/);
+assert.match(native,/OnDidFinishRenderingFrameListener \{ fully, _, _ ->/);
+assert.match(panel,/fully && buffer\.tileDataSeen/);
+assert.match(panel,/layer\.setProperties\(rasterOpacity\(buffer\.frame\.opacity\)\)\s*removeBuffer\(ready, displayed\)/);
+assert.match(panel,/if \(pending != null\) return/);
+assert.match(panel,/rasterOpacity\(if \(displayed == null\) frame\.opacity else 0\.005f\)/);
+assert.match(panel,/discardPending\(ready\)\s*if \(frames\.getOrNull\(frameIndex\)\?\.tileUrl != frame\.tileUrl\)/);
+assert.match(catalog,/get_issuancetimes\.php/);
+assert.match(catalog,/ndfdLayerFromText\(xml, overlay\) \?: try/);
+assert.match(catalog,/returnUpdates=true/);
+console.log('Double-buffer weather overlays and bounded metadata fallback wiring checked (not device rendering)');

@@ -36,6 +36,7 @@ import org.breezyweather.ui.main.adapters.main.holder.DailyViewHolder
 import org.breezyweather.ui.main.adapters.main.holder.FooterViewHolder
 import org.breezyweather.ui.main.adapters.main.holder.HeaderViewHolder
 import org.breezyweather.ui.main.adapters.main.holder.HourlyViewHolder
+import org.breezyweather.ui.main.adapters.main.holder.HistoryViewHolder
 import org.breezyweather.ui.main.adapters.main.holder.HumidityViewHolder
 import org.breezyweather.ui.main.adapters.main.holder.MoonViewHolder
 import org.breezyweather.ui.main.adapters.main.holder.PollenViewHolder
@@ -151,6 +152,7 @@ class MainAdapter(
                 }
                 mViewTypeList.add(getViewType(c))
             }
+            mViewTypeList.add(ViewType.HISTORY)
             mViewTypeList.add(ViewType.FOOTER)
         }
         for (i in 0..mViewTypeList.size) {
@@ -170,6 +172,7 @@ class MainAdapter(
         ViewType.PRECIPITATION_NOWCAST -> PrecipitationNowcastViewHolder(parent)
         ViewType.DAILY -> DailyViewHolder(parent)
         ViewType.HOURLY -> HourlyViewHolder(parent)
+        ViewType.HISTORY -> HistoryViewHolder(parent)
         ViewType.PRECIPITATION -> PrecipitationViewHolder(parent)
         ViewType.WIND -> WindViewHolder(parent)
         ViewType.HUMIDITY -> HumidityViewHolder(parent)
@@ -263,6 +266,7 @@ class MainAdapter(
             ViewType.HEADER,
             ViewType.ALERT,
             ViewType.FOOTER,
+            ViewType.HISTORY,
 
             // TODO: #1972 - Remove below when we have figured out how to avoid the touch conflict with the chart
             ViewType.DAILY,

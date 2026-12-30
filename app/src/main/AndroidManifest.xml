@@ -150,6 +150,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ui.history.RainshineHistoryActivity"
+            android:exported="false"
+            android:label="History"
+            android:theme="@style/BreezyWeatherTheme" />
+
+        <activity
             android:name=".ui.details.DetailsActivity"
             android:label="@string/daily_forecast"
             android:theme="@style/BreezyWeatherTheme" />

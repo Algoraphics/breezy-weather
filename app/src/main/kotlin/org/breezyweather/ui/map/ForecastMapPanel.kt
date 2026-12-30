@@ -41,6 +41,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.tile.TileOperation
 import kotlin.math.roundToInt
 import kotlin.math.max
 
@@ -66,6 +67,7 @@ internal class ForecastMapPanel(
     private var mapView: MapView? = null
     private var map: MapLibreMap? = null
     private var weatherLayers: WeatherLayerPanel? = null
+    private var weatherCredit: WeatherMapFrame? = null
     private var styleGeneration = 0
     private lateinit var back: ImageButton
     private lateinit var recenter: ImageButton
@@ -198,14 +200,24 @@ internal class ForecastMapPanel(
             },
             onTimelineLayoutChanged = ::updateControlsInsets,
             initiallyShown = !embedded,
-            captureMap = { callback ->
-                val currentMap = map
-                val currentView = mapView
-                if (currentMap != null && currentView != null && !disposed) {
-                    runCatching { currentMap.snapshot { bitmap -> callback(bitmap, currentView) } }
-                }
+            onWeatherCreditChanged = { frame ->
+                weatherCredit = frame
+                updateMapCredits()
             }
         )
+        view.addOnTileActionListener { operation, _, _, _, _, _, sourceId ->
+            when (operation) {
+                TileOperation.LoadFromNetwork, TileOperation.LoadFromCache,
+                TileOperation.EndParse -> weatherLayers?.onTileData(sourceId)
+                TileOperation.Error -> weatherLayers?.onTileError(sourceId)
+                else -> Unit
+            }
+        }
+        view.addOnWillStartRenderingFrameListener { weatherLayers?.onFrameStarted() }
+        view.addOnDidBecomeIdleListener { weatherLayers?.onMapIdle() }
+        view.addOnDidFinishRenderingFrameListener(MapView.OnDidFinishRenderingFrameListener { fully, _, _ ->
+            weatherLayers?.onFrameRendered(fully)
+        })
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { container, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -256,7 +268,6 @@ internal class ForecastMapPanel(
             ready.addOnCameraIdleListener {
                 updateAnchoredViews()
                 ready.cameraPosition.target?.let { weatherLayers?.updateCoverage(it) }
-                weatherLayers?.refreshMenuBlur()
             }
             ready.cameraPosition.target?.let { weatherLayers?.updateCoverage(it) }
             loadMapStyle()
@@ -273,16 +284,7 @@ internal class ForecastMapPanel(
         error.visibility = View.GONE
         val generation = ++styleGeneration
         weatherLayers?.styleLoading()
-        val credits = if (usingTopo) "USGS National Map" else "© OpenMapTiles · OpenStreetMap"
-        attribution.text = SpannableString(credits).apply {
-            if (usingTopo) {
-                setSpan(URLSpan("https://www.usgs.gov/programs/national-geospatial-program/national-map"), 0, length, 0)
-            } else {
-                val separator = credits.indexOf(" · ")
-                setSpan(URLSpan("https://openmaptiles.org/"), 0, separator, 0)
-                setSpan(URLSpan("https://www.openstreetmap.org/copyright"), separator + 3, length, 0)
-            }
-        }
+        updateMapCredits()
         val style = if (usingTopo) "asset://rainshine-topo-style.json"
             else "https://tiles.openfreemap.org/styles/liberty"
         ready.setStyle(Style.Builder().fromUri(style)) { loaded ->
@@ -290,6 +292,31 @@ internal class ForecastMapPanel(
                 error.visibility = View.GONE
                 weatherLayers?.styleReady(loaded)
                 updateAnchoredViews()
+            }
+        }
+    }
+
+
+    private fun updateMapCredits() {
+        if (!::attribution.isInitialized) return
+        val base = if (topo) "USGS National Map" else "© OpenMapTiles · OpenStreetMap"
+        val frame = weatherCredit
+        val weather = when {
+            frame == null -> ""
+            frame.source.contains("IEM") -> "IEM"
+            else -> "NOAA"
+        }
+        val credits = if (weather.isEmpty()) base else "$base · $weather"
+        attribution.text = SpannableString(credits).apply {
+            if (topo) {
+                setSpan(URLSpan("https://www.usgs.gov/programs/national-geospatial-program/national-map"), 0, base.length, 0)
+            } else {
+                val separator = base.indexOf(" · ")
+                setSpan(URLSpan("https://openmaptiles.org/"), 0, separator, 0)
+                setSpan(URLSpan("https://www.openstreetmap.org/copyright"), separator + 3, base.length, 0)
+            }
+            if (frame != null && weather.isNotEmpty()) {
+                setSpan(URLSpan(frame.infoUrl), base.length + 3, length, 0)
             }
         }
     }

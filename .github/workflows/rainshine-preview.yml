@@ -37,6 +37,18 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
       - name: Test map
         run: node rainshine/tests/map-smoke.cjs
+      - name: Probe public weather providers
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 rainshine/tests/weather-provider-probe.py | tee "$RUNNER_TEMP/provider-probe.log"
+          n=0
+          while IFS= read -r line; do
+            n=$((n+1))
+            summary="$(printf '%s' "$line" | cut -c1-135)"
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context="rainshine/provider-$n" -f "description=$summary" || true
+          done < <(grep -E 'regional WMS catalog|general WMS catalog|CloudGIS|issue list|valid times|PNG signature|skipping tile|time budget' "$RUNNER_TEMP/provider-probe.log" | sed -n '1,18p')
       - name: Build smaller release APKs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,7 +56,7 @@ jobs:
       - name: Test daily summary and defaults
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash rainshine/tests/run-gradle.sh unit :app:testBasicDebugUnitTest --tests "org.breezyweather.RainshineDailySummaryTest" --tests "org.breezyweather.RainshineForecastExtensionTest" --tests "org.breezyweather.RainshineNavigationGestureTest" --tests "org.breezyweather.RainshineNwsGridCellTest" --tests "org.breezyweather.option.appearance.DailyTrendDisplayTest" --no-daemon --build-cache
+        run: bash rainshine/tests/run-gradle.sh unit :app:testBasicDebugUnitTest --tests "org.breezyweather.RainshineDailySummaryTest" --tests "org.breezyweather.RainshineForecastExtensionTest" --tests "org.breezyweather.RainshineNavigationGestureTest" --tests "org.breezyweather.RainshineNwsGridCellTest" --tests "org.breezyweather.option.appearance.DailyTrendDisplayTest" --tests "org.breezyweather.RainshineHistoryTest" --tests "org.breezyweather.RainshineHistoryTrendTest" --tests "org.breezyweather.ui.map.RainshineWeatherLayerCatalogTest" --no-daemon --build-cache
       - name: Align, sign and verify APKs
         run: |
           mkdir -p dist

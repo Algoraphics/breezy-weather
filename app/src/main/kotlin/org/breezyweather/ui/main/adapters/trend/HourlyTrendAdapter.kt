@@ -20,6 +20,7 @@ import android.annotation.SuppressLint
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import breezyweather.domain.location.model.Location
+import breezyweather.domain.weather.model.Hourly
 import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.options.appearance.HourlyTrendDisplay
 import org.breezyweather.domain.settings.SettingsManager
@@ -55,12 +56,12 @@ class HourlyTrendAdapter(
         }
     private var selectedIndexCache = -1
 
-    fun bindData(location: Location) {
+    fun bindData(location: Location, overviewHours: List<Hourly>? = null) {
         val provider = ResourcesProviderFactory.newInstance
         val tempUnit = SettingsManager.getInstance(activity).getTemperatureUnit(activity)
 
         if (combinedOverview) {
-            adapters = arrayOf(HourlyTemperatureAdapter(activity, location, provider, tempUnit, combinedOverview = true))
+            adapters = arrayOf(HourlyTemperatureAdapter(activity, location, provider, tempUnit, combinedOverview = true, overviewHours = overviewHours))
             selectedIndex = 0
             return
         }
