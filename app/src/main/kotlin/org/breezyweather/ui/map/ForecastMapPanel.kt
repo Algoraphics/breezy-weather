@@ -143,7 +143,10 @@ internal class ForecastMapPanel(
             weatherLayers?.toggleMenu()
         }
         root.addView(back, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START))
-        root.addView(layers, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END))
+        root.addView(layers, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM or Gravity.END).apply {
+            marginEnd = dp(12)
+            bottomMargin = dp(128)
+        })
         recenter = iconButton(R.drawable.ic_rainshine_recenter, R.string.rainshine_recenter_map) {
             requestCurrentPosition()
         }
@@ -386,14 +389,13 @@ internal class ForecastMapPanel(
         if (!::scrim.isInitialized) return
         scrim.layoutParams = scrim.layoutParams.apply { height = topInset }
         bottomScrim.layoutParams = bottomScrim.layoutParams.apply { height = bottomInset }
-        for (control in listOf(back, layers, error)) {
+        for (control in listOf(back, error)) {
             control.layoutParams = (control.layoutParams as FrameLayout.LayoutParams).apply {
                 topMargin = topInset + dp(if (control === error) 68 else 12)
                 if (control === back) marginStart = dp(12)
-                if (control === layers) marginEnd = dp(12)
             }
         }
-        for ((control, offset) in listOf(recenter to 12, compass to 70, elevation to 36)) {
+        for ((control, offset) in listOf(recenter to 12, compass to 70, layers to 128, elevation to 36)) {
             control.layoutParams = (control.layoutParams as FrameLayout.LayoutParams).apply {
                 bottomMargin = bottomInset + dp(offset) +
                     if (control === elevation) (weatherLayers?.timelineHeight ?: 0) else 0

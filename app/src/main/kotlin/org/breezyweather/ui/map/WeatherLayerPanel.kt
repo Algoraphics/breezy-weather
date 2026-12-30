@@ -226,7 +226,7 @@ internal class WeatherLayerPanel(
         root.addView(timeline, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
         menuShell.addView(blurredMap, FrameLayout.LayoutParams(-1, -1))
         menuShell.addView(menu, FrameLayout.LayoutParams(-1, -2))
-        root.addView(menuShell, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.END))
+        root.addView(menuShell, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.END))
         menuShell.addOnLayoutChangeListener { _, l, t, r, b, oldLeft, oldTop, oldRight, oldBottom ->
             if (l != oldLeft || t != oldTop || r != oldRight || b != oldBottom) refreshMenuBlur()
         }
@@ -294,10 +294,10 @@ internal class WeatherLayerPanel(
         val available = (root.width - root.paddingLeft - root.paddingRight - dp(24)).coerceAtLeast(dp(200))
         val panelWidth = minOf(dp(390), available)
         val menuParams = menuShell.layoutParams as FrameLayout.LayoutParams
-        val menuTop = top + dp(66)
-        if (menuParams.width != panelWidth || menuParams.topMargin != menuTop || menuParams.marginEnd != dp(12)) {
+        val menuBottom = bottom + dp(186)
+        if (menuParams.width != panelWidth || menuParams.bottomMargin != menuBottom || menuParams.marginEnd != dp(12)) {
             menuParams.width = panelWidth
-            menuParams.topMargin = menuTop
+            menuParams.bottomMargin = menuBottom
             menuParams.marginEnd = dp(12)
             menuParams.marginStart = dp(12)
             menuShell.layoutParams = menuParams
