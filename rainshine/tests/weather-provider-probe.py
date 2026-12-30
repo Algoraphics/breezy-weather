@@ -9,14 +9,16 @@ import signal
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 
 WMS = "https://digital.weather.gov/ndfd/wms"
 REGIONAL = "https://digital.weather.gov/ndfd.conus/wms"
 ISSUES = "https://digital.weather.gov/scripts/get_issuancetimes.php"
-ARCGIS = "https://mapservices.weather.noaa.gov/raster/rest/services/NDFD/NDFD_temp/MapServer/4"
+ARCGIS = "https://mapservices.weather.noaa.gov/raster/rest/services/NDFD/NDFD_temp/MapServer"
 NOW = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
 VALID = NOW.strftime("%Y-%m-%dT%H:%M")
 ELEMENTS = ("temp", "sky", "wspd")
+WIND_LAYERS = ("windspd.gridbarbs", "windspd.points.metric")
 UA = "Rainshine Weather (personal Android forecast map)"
 PNG = b"\x89PNG\r\n\x1a\n"
 
@@ -53,7 +55,7 @@ def parse_time(value):
 def times_for(data, element):
     text = data.decode("utf-8", errors="replace")
     tag = r"(?:[\w.-]+:)?"
-    name = re.compile(rf"<{tag}Name\b[^>]*>\s*ndfd\.conus\.{element}\s*</{tag}Name\s*>", re.I)
+    name = re.compile(rf"<{tag}Name\b[^>]*>\s*ndfd\.conus\.{re.escape(element)}\s*</{tag}Name\s*>", re.I)
     boundary = re.compile(rf"</?{tag}Layer(?:\s|>)", re.I)
     dims = re.compile(rf"<{tag}(Dimension|Extent)\b([^>]*)>([^<]*)</{tag}(?:Dimension|Extent)\s*>", re.I)
     result = []
@@ -68,7 +70,30 @@ def times_for(data, element):
                 stamp = parse_time(token.strip())
                 if stamp and NOW - dt.timedelta(hours=3) <= stamp <= NOW + dt.timedelta(days=7):
                     result.append(stamp)
-    return sorted(set(result))
+    if result:
+        return sorted(set(result))
+
+    # Well-formed catalogs can also advertise times on a parent layer.
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return []
+    parents = {child: parent for parent in root.iter() for child in parent}
+    for node in root.iter():
+        if node.tag.rsplit("}", 1)[-1] != "Name" or (node.text or "").strip().lower() != f"ndfd.conus.{element}":
+            continue
+        layer = parents.get(node)
+        while layer is not None:
+            for child in layer:
+                if child.tag.rsplit("}", 1)[-1] not in ("Extent", "Dimension"):
+                    continue
+                if child.attrib.get("name", "").lower() == "vtit" and child.text:
+                    return sorted({
+                        stamp for token in child.text.split(",") if (stamp := parse_time(token.strip()))
+                        and NOW - dt.timedelta(hours=3) <= stamp <= NOW + dt.timedelta(days=7)
+                    })
+            layer = parents.get(layer)
+    return []
 
 
 def issuance(data):
@@ -100,10 +125,16 @@ def issuance(data):
 def main():
     # Same WMS URL and publicly documented alternate metadata path as the app.
     # Requests are independent and bounded, even during provider outages.
+    start = int((NOW - dt.timedelta(hours=1)).timestamp() * 1000)
+    end = int((NOW + dt.timedelta(days=1)).timestamp() * 1000)
+    footprint = urllib.parse.urlencode({
+        "f": "json", "where": "1=1", "time": f"{start},{end}", "outFields": "idp_validtime",
+        "returnGeometry": "false", "returnDistinctValues": "true",
+    })
     requests = {
         "regional WMS catalog": (REGIONAL + "?REQUEST=GetCapabilities", 15_000_000),
         "general WMS catalog": (WMS + "?REQUEST=GetCapabilities", 15_000_000),
-        "CloudGIS temp updates": (ARCGIS + "?f=json&returnUpdates=true", 512_000),
+        "CloudGIS temp footprints": (ARCGIS + "/3/query?" + footprint, 512_000),
     }
     requests.update({f"{el} issue list": (ISSUES + "?" + urllib.parse.urlencode({
         "grid": "ndfd", "elmt": el, "region": "conus", "vt": VALID,
@@ -112,10 +143,14 @@ def main():
         futures = {label: pool.submit(fetch, label, url, limit) for label, (url, limit) in requests.items()}
         results = {label: future.result() for label, future in futures.items()}
         try:
-            extent = json.loads(results["CloudGIS temp updates"]).get("timeExtent", [])
-            print("CloudGIS time extent:", extent, flush=True)
-        except Exception:
-            pass
+            rows = json.loads(results["CloudGIS temp footprints"]).get("features", [])
+            temp_times = sorted({
+                value for row in rows if isinstance(value := row.get("attributes", {}).get("idp_validtime"), int)
+                and start <= value <= end
+            })
+        except (ValueError, TypeError, AttributeError):
+            temp_times = []
+        print(f"CloudGIS: {len(temp_times)} usable footprint valid times", flush=True)
         # Diagnose naming variants and whether a named layer's time dimension exists.
         catalog = results["regional WMS catalog"].decode("utf-8", errors="replace")
         names = re.findall(r"<(?:[\w.-]+:)?Name\b[^>]*>\s*([^<]+?)\s*</(?:[\w.-]+:)?Name\s*>", catalog, re.I)
@@ -133,16 +168,23 @@ def main():
                     print(f"layer dimension {name}: {dimension[1].strip()[:95]}", flush=True)
                 else:
                     print(f"layer dimension {name}: no leaf vtit", flush=True)
-        # Generic central-U.S. test tile (z=5 x=7 y=12), not a personal or device location.
+        # A generic central-U.S. tile at z=7 is close enough for wind labels/barbs.
         world = 20037508.342789244
-        step = 2 * world / 32
-        w, n = -world + 7 * step, world - 12 * step
+        step = 2 * world / 128
+        w, n = -world + 30 * step, world - 49 * step
         bbox = f"{w},{n-step},{w+step},{n}"
         probes = []
-        for el in ELEMENTS:
+        if temp_times:
+            time = min(temp_times, key=lambda stamp: abs(stamp - int(NOW.timestamp() * 1000)))
+            query = urllib.parse.urlencode({
+                "bbox": bbox, "bboxSR": 3857, "imageSR": 3857, "size": "256,256",
+                "format": "png32", "transparent": "true", "layers": "show:4", "time": time, "f": "image",
+            })
+            probes.append(("CloudGIS temp", pool.submit(fetch, "CloudGIS temp tile", ARCGIS + "/export?" + query, 2_000_000)))
+        for el in ELEMENTS + WIND_LAYERS:
             regional = times_for(results["regional WMS catalog"], el)
             general = times_for(results["general WMS catalog"], el)
-            issue, shape = issuance(results[f"{el} issue list"])
+            issue, shape = issuance(results[f"{el} issue list"]) if el in ELEMENTS else (None, "not queried")
             print(f"{el}: {len(regional)} regional valid times, {len(general)} general valid times; "
                   f"issuance response {shape}, usable={issue is not None}", flush=True)
             times = regional or general
@@ -159,7 +201,8 @@ def main():
                 "WIDTH": "256", "HEIGHT": "256", "FORMAT": "image/png",
                 "TRANSPARENT": "TRUE", "BBOX": bbox, "SEASON": "0", "VTIT": vt,
             })
-            probes.append((el, pool.submit(fetch, f"{el} WMS tile", WMS + "?" + query, 2_000_000)))
+            endpoint = REGIONAL if regional else WMS
+            probes.append((el, pool.submit(fetch, f"{el} WMS tile", endpoint + "?" + query, 2_000_000)))
         for el, future in probes:
             print(f"{el} WMS PNG signature: {future.result().startswith(PNG)}", flush=True)
 
