@@ -228,8 +228,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         val recentLocations by viewModel.recentLocations.collectAsState()
         var query by remember { mutableStateOf("") }
         var searchFocused by remember { mutableStateOf(false) }
-        val recentQueries by inlineSearch.recentQueries.collectAsState()
-        val showSearchHistory = searchFocused && query.isBlank() && (recentQueries.isNotEmpty() || recentLocations.isNotEmpty())
+        val showRecentlyViewed = searchFocused && query.isBlank() && recentLocations.isNotEmpty()
         val remoteResults by inlineSearch.listResource.collectAsState()
         val resolving by inlineSearch.isLoading.collectAsState()
         val chosenResult by inlineSearch.selectedLocation.collectAsState()
@@ -237,7 +236,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         val focusManager = LocalFocusManager.current
         val searchSource = (requireActivity() as MainActivity).sourceManager.getLocationSearchSourceOrDefault("openmeteo")
 
-        BackHandler(enabled = showSearchHistory) {
+        BackHandler(enabled = showRecentlyViewed) {
             focusManager.clearFocus()
             keyboard?.hide()
         }
@@ -246,7 +245,6 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         }
         LaunchedEffect(chosenResult) {
             chosenResult?.let { location ->
-                inlineSearch.rememberQuery(query)
                 viewModel.previewSearchLocation(location)
                 query = ""
                 inlineSearch.clearSearch()
@@ -349,10 +347,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp)
-                        .onFocusChanged {
-                            searchFocused = it.isFocused
-                            if (it.isFocused) inlineSearch.reloadRecentQueries()
-                        },
+                        .onFocusChanged { searchFocused = it.isFocused },
                     singleLine = true,
                     placeholder = { Text(stringResource(R.string.location_search_placeholder)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -371,7 +366,6 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
                         if (query.trim().length >= 3 && !resolving) {
-                            inlineSearch.rememberQuery(query)
                             inlineSearch.updateQuery(query, immediate = true)
                         }
                         keyboard?.hide()
@@ -558,7 +552,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                         }
                         }
                     }
-                    if (showSearchHistory) {
+                    if (showRecentlyViewed) {
                         Box(
                             modifier = Modifier.matchParentSize().clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -569,15 +563,8 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                                 keyboard?.hide()
                             }
                         )
-                        SearchHistoryPanel(
-                            queries = recentQueries,
+                        RecentlyViewedDropdown(
                             locations = recentLocations,
-                            onQuery = { previous ->
-                                query = previous
-                                inlineSearch.rememberQuery(previous)
-                                inlineSearch.updateQuery(previous, immediate = true)
-                                keyboard?.hide()
-                            },
                             onLocation = { location ->
                                 focusManager.clearFocus()
                                 keyboard?.hide()
@@ -734,10 +721,8 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
     }
 
     @Composable
-    private fun SearchHistoryPanel(
-        queries: List<String>,
+    private fun RecentlyViewedDropdown(
         locations: List<Location>,
-        onQuery: (String) -> Unit,
         onLocation: (Location) -> Unit,
     ) {
         Surface(
@@ -747,25 +732,8 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
             shadowElevation = 4.dp
         ) {
             LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                if (queries.isNotEmpty()) {
-                    item { HistoryHeading(stringResource(R.string.rainshine_recent_searches)) }
-                    items(queries) { previous ->
-                        Text(
-                            previous,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onQuery(previous) }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                if (locations.isNotEmpty()) {
-                    item { HistoryHeading(stringResource(R.string.rainshine_recently_viewed)) }
-                    items(locations) { location -> RecentLocationRow(location) { onLocation(location) } }
-                }
+                item { HistoryHeading(stringResource(R.string.rainshine_recently_viewed)) }
+                items(locations) { location -> RecentLocationRow(location) { onLocation(location) } }
             }
         }
     }
