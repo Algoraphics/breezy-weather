@@ -92,7 +92,7 @@
 
     <ScrollView
         android:id="@+id/forecast_actions"
-        android:layout_width="48dp"
+        android:layout_width="@dimen/rainshine_forecast_actions_width"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
         android:overScrollMode="never"

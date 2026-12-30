@@ -2,5 +2,6 @@
 <resources>
     <dimen name="rainshine_daily_overview_height">340dp</dimen>
     <dimen name="rainshine_hourly_overview_height">268dp</dimen>
+    <dimen name="rainshine_forecast_actions_width">48dp</dimen>
     <dimen name="rainshine_forecast_action_height">40dp</dimen>
 </resources>

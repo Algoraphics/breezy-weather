@@ -12,12 +12,22 @@ import org.junit.jupiter.api.Test
 
 class RainshineNavigationGestureTest {
     @Test
-    fun distinguishesHorizontalFromVerticalAndIndeterminateMotion() {
+    fun distinguishesPanelSwipesFromVerticalMotionAndTouchSlop() {
         classifyForecastSwipe(-90f, 12f, 8f) shouldBe 1
         classifyForecastSwipe(90f, 12f, 8f) shouldBe 1
         classifyForecastSwipe(12f, 90f, 8f) shouldBe -1
         classifyForecastSwipe(8f, 4f, 8f) shouldBe 0
-        classifyForecastSwipe(40f, 35f, 8f) shouldBe 0
+        classifyForecastSwipe(40f, 35f, 8f) shouldBe 1
+    }
+
+    @Test
+    fun switchesToVerticalAtFiftyDegreesInBothDirections() {
+        for (dx in listOf(-100f, 100f)) {
+            classifyForecastSwipe(dx, 119f, 8f) shouldBe 1
+            classifyForecastSwipe(dx, -119f, 8f) shouldBe 1
+            classifyForecastSwipe(dx, 120f, 8f) shouldBe -1
+            classifyForecastSwipe(dx, -120f, 8f) shouldBe -1
+        }
     }
 
     @Test

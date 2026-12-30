@@ -26,6 +26,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.TooltipCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -177,6 +178,7 @@ class HomeFragment : MainModuleFragment() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        updateForecastActionLayout()
         updateDayNightColors()
         updateViews()
     }
@@ -205,6 +207,7 @@ class HomeFragment : MainModuleFragment() {
             )
         }
 
+        updateForecastActionLayout()
         binding.actionCurrentForecastLocation.setOnClickListener {
             viewModel.jumpToCurrentLocation(requireContext())
         }
@@ -280,6 +283,7 @@ class HomeFragment : MainModuleFragment() {
         }
         binding.recyclerView.doOnApplyWindowInsets { view, insets ->
             view.updatePadding(bottom = insets.bottom)
+            positionForecastActions()
         }
         binding.recyclerView.addOnScrollListener(OnScrollListener().also { scrollListener = it })
 
@@ -349,7 +353,25 @@ class HomeFragment : MainModuleFragment() {
 
     }
 
-    // Keep the controls in the header's vertical space without resizing the forecast list.
+    private val hasLandscapeActionColumn: Boolean
+        get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    private fun updateForecastActionLayout() {
+        val inset = if (hasLandscapeActionColumn) {
+            resources.getDimensionPixelSize(R.dimen.rainshine_forecast_actions_width)
+        } else {
+            0
+        }
+        binding.refreshLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            marginStart = inset
+        }
+        binding.emptyText.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            marginStart = inset
+        }
+        positionForecastActions()
+    }
+
+    // In portrait the controls share the header's space. In landscape they stay beside the cards.
     private fun positionForecastActions() {
         val actions = binding.forecastActions
         val recycler = binding.recyclerView
@@ -359,14 +381,15 @@ class HomeFragment : MainModuleFragment() {
         viewport.set(0, 0, recycler.width, recycler.height)
         binding.root.offsetDescendantRectToMyCoords(recycler, viewport)
         val forecastTop = viewport.top
-        val forecastBottom = viewport.bottom
+        val landscape = hasLandscapeActionColumn
+        val forecastBottom = viewport.bottom - if (landscape) recycler.paddingBottom else 0
         val actionHeight = resources.getDimensionPixelSize(R.dimen.rainshine_forecast_action_height)
         val desiredHeight = 5 * actionHeight
         val minimumTop = binding.appBar.bottom - binding.toolbar.height
 
-        val hasForecast = (adapter?.itemCount ?: 0) > 0
-        val header = if (hasForecast) recycler.layoutManager?.findViewByPosition(0) else null
-        if (header == null && hasForecast) {
+        val anchorToHeader = !landscape && (adapter?.itemCount ?: 0) > 0
+        val header = if (anchorToHeader) recycler.layoutManager?.findViewByPosition(0) else null
+        if (header == null && anchorToHeader) {
             actions.visibility = View.INVISIBLE
             return
         }
