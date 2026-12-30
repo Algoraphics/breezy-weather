@@ -20,11 +20,11 @@ button{font:600 15px system-ui;border:0;cursor:pointer;-webkit-tap-highlight-col
 #selectedElevation{position:absolute;z-index:900;left:12px;bottom:calc(var(--rainshine-bottom-inset) + 20px);padding:5px 9px;border-radius:14px;background:rgba(32,52,67,.91);color:#eef6fc;font-size:12px;pointer-events:none;display:none}
 .leaflet-container .leaflet-control-attribution{font:10px/1.3 system-ui,sans-serif;background:transparent;color:#222;padding:1px 4px;text-shadow:-1px -1px 1px white,1px -1px 1px white,-1px 1px 1px white,1px 1px 1px white}
 .leaflet-container .leaflet-control-attribution a{color:#222;text-decoration:underline}
-.rainshine-use-popup .leaflet-popup-content-wrapper{background:#203443;color:#fff;border-radius:20px;padding:0;box-shadow:0 2px 9px rgba(0,0,0,.28)}
+.rainshine-use-popup .leaflet-popup-content-wrapper{background:#fff;color:#000;border-radius:20px;padding:0;box-shadow:0 2px 9px rgba(0,0,0,.28)}
 .rainshine-use-popup .leaflet-popup-content{margin:0;width:auto!important}
-.rainshine-use-popup .leaflet-popup-tip{background:#203443;box-shadow:none}
-.use-point{display:flex;align-items:center;gap:10px;white-space:nowrap;min-height:44px;border-radius:20px;padding:10px 16px;background:#203443;color:#fff}
-.use-chevron{display:inline-block;width:10px;height:10px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg);margin-right:3px}
+.rainshine-use-popup .leaflet-popup-tip{background:#fff;box-shadow:none}
+.use-point{display:flex;align-items:center;gap:8px;white-space:nowrap;min-height:44px;border-radius:20px;padding:10px 16px;background:#fff;color:#000}
+.use-chevron{display:inline-block;flex:none;width:.65em;height:1.12em;background:currentColor;clip-path:polygon(0 0,23% 0,100% 50%,23% 100%,0 100%,77% 50%)}
 </style></head>
 <body>
 <div id="map" aria-label="Forecast map"></div>
@@ -54,7 +54,7 @@ layers.onclick=()=>{
 };
 let selected=null, marker=null, request=0, abort=null;
 const choose=document.createElement('button');
-choose.type='button';choose.className='use-point';choose.textContent='Use';
+choose.type='button';choose.className='use-point';choose.textContent='Save';
 const chevron=document.createElement('span');chevron.className='use-chevron';chevron.setAttribute('aria-hidden','true');choose.appendChild(chevron);
 L.DomEvent.disableClickPropagation(choose);
 const popup=L.popup({className:'rainshine-use-popup',closeButton:false,closeOnClick:false,autoPan:true,autoPanPaddingTopLeft:[16,70],autoPanPaddingBottomRight:[16,40],offset:[0,-9]}).setContent(choose);
@@ -75,7 +75,7 @@ map.on('click',e=>{
  if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat>90||(lat===0&&lon===0))return;
  selected={lat,lon};const current=++request;
  if(marker)marker.setLatLng([lat,lon]);else marker=L.circleMarker([lat,lon],{radius:8,color:'#fff',weight:3,fillColor:'#0879c4',fillOpacity:1,interactive:false}).addTo(map);
- choose.setAttribute('aria-label','Use forecast point '+lat.toFixed(5)+', '+lon.toFixed(5));
+ choose.setAttribute('aria-label','Save forecast point '+lat.toFixed(5)+', '+lon.toFixed(5));
  popup.setLatLng([lat,lon]).openOn(map);
  elevation.style.display='block';elevation.textContent='Elevation…';
  if(abort)abort.abort();abort=new AbortController();

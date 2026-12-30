@@ -191,6 +191,15 @@ internal class ForecastMapPanel(
             bottomMargin = dp(36)
         })
         use = pill(activity.getString(R.string.rainshine_map_use_point)).apply {
+            setTextColor(Color.BLACK)
+            background = rounded(Color.WHITE, 24)
+            val iconSize = (textSize * 1.3f).roundToInt()
+            val chevron = ContextCompat.getDrawable(activity, R.drawable.ic_rainshine_chevron_right)?.mutate()?.apply {
+                setTint(Color.BLACK)
+                setBounds(0, 0, iconSize, iconSize)
+            }
+            compoundDrawablePadding = dp(5)
+            setCompoundDrawablesRelative(null, null, chevron, null)
             visibility = View.GONE
             setOnClickListener { selected?.let { completeSelection(it) } }
         }
