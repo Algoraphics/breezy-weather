@@ -13,7 +13,12 @@ A personal, modified Android fork of [Breezy Weather](https://github.com/breezy-
 See [Rainshine improvements backlog](RAINSHINE-TODO.md) for proposed UI and source-selection changes.
 
 ## Install / build
-Use an APK from [releases](https://github.com/Algoraphics/breezy-weather/releases) once the preview workflow succeeds. Run `./gradlew assembleBasicDebug` without `-Pbreezy`. Preview release builds may need to be uninstalled to replace builds signed with a different temporary key. Permanent signing will be established after Ethan returns home. Leave the original Breezy app installed.
+Use an APK from [releases](https://github.com/Algoraphics/breezy-weather/releases) once the preview workflow succeeds. Run `./gradlew assembleBasicDebug` without `-Pbreezy`. The first preview signed with the permanent key requires uninstalling the previously installed Rainshine preview. Later previews signed with that key can update in place. Leave the original Breezy app installed.
 
 ## Privacy and attribution
 This fork uses the original [Breezy privacy policy](PRIVACY.md) with the added map feature: map tiles request the displayed map region from USGS or OpenStreetMap, and tapping a point requests elevation for that coordinate from Open-Meteo. Confirming a point sends coordinates to the selected forecast provider. No new account, analytics, or server is needed. Leaflet is bundled under its BSD 2-Clause license (see app assets). Map data attribution is displayed in the map; OpenStreetMap data © OpenStreetMap contributors ([copyright](https://www.openstreetmap.org/copyright)); USGS National Map public-domain data; Open-Meteo elevation credited in the map.
+
+
+## Preview signing
+
+Keep a backed-up PKCS#12 keystore with the alias `rainshine`. Published previews on `main` require the GitHub Actions repository secrets `RAINSHINE_KEYSTORE_BASE64` (the base64-encoded keystore) and `RAINSHINE_KEYSTORE_PASSWORD`. The release notes show the public signing certificate's SHA-256 fingerprint. Keep the same key for future updates.

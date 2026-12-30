@@ -30,6 +30,16 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             -f state=pending -f context=rainshine/preview \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Require the permanent release key
+        if: github.ref == 'refs/heads/main'
+        env:
+          RAINSHINE_KEYSTORE_BASE64: ${{ secrets.RAINSHINE_KEYSTORE_BASE64 }}
+          RAINSHINE_KEYSTORE_PASSWORD: ${{ secrets.RAINSHINE_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$RAINSHINE_KEYSTORE_BASE64" || -z "$RAINSHINE_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Configure RAINSHINE_KEYSTORE_BASE64 and RAINSHINE_KEYSTORE_PASSWORD before building on main."
+            exit 1
+          fi
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -65,26 +75,46 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash rainshine/tests/run-gradle.sh unit :app:testBasicDebugUnitTest --tests "org.breezyweather.RainshineDailySummaryTest" --tests "org.breezyweather.RainshineForecastExtensionTest" --tests "org.breezyweather.RainshineNavigationGestureTest" --tests "org.breezyweather.RainshineNwsGridCellTest" --tests "org.breezyweather.option.appearance.DailyTrendDisplayTest" --tests "org.breezyweather.RainshineHistoryTest" --tests "org.breezyweather.RainshineHistoryTrendTest" --tests "org.breezyweather.RainshineHourlyRainForecastTest" --tests "org.breezyweather.ui.map.RainshineWeatherLayerCatalogTest" --no-daemon --build-cache
       - name: Align, sign and verify APKs
+        id: sign
+        env:
+          RAINSHINE_KEYSTORE_BASE64: ${{ github.ref == 'refs/heads/main' && secrets.RAINSHINE_KEYSTORE_BASE64 || '' }}
+          RAINSHINE_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.RAINSHINE_KEYSTORE_PASSWORD || '' }}
         run: |
+          umask 077
           mkdir -p dist
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
           TOOLS="$SDK/build-tools/37.0.0"
-          KEY="$RUNNER_TEMP/rainshine-preview.jks"
-          PASS="$(openssl rand -hex 24)"
-          keytool -genkeypair -keystore "$KEY" -storepass "$PASS" -keypass "$PASS" -alias preview -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Rainshine Preview" -storetype PKCS12
+          KEY="$RUNNER_TEMP/rainshine-signing.p12"
+          trap 'rm -f "$KEY" "$RUNNER_TEMP"/aligned-*.apk' EXIT
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            ALIAS=rainshine
+            printf '%s' "$RAINSHINE_KEYSTORE_BASE64" | base64 --decode > "$KEY"
+            unset RAINSHINE_KEYSTORE_BASE64
+          else
+            ALIAS=preview
+            export RAINSHINE_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$KEY" -storepass:env RAINSHINE_KEYSTORE_PASSWORD -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Rainshine Preview" -storetype PKCS12
+          fi
+          signer=""
           for abi in universal arm64-v8a; do
             src="app/build/outputs/apk/basic/release/app-basic-$abi-release-unsigned.apk"
             [ -f "$src" ] || { ls app/build/outputs/apk/basic/release; exit 1; }
             "$TOOLS/zipalign" -P 16 -f 4 "$src" "$RUNNER_TEMP/aligned-$abi.apk"
-            "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias preview --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out "dist/Rainshine-$abi-preview.apk" "$RUNNER_TEMP/aligned-$abi.apk"
-            "$TOOLS/apksigner" verify --verbose --print-certs "dist/Rainshine-$abi-preview.apk"
+            "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "$ALIAS" --ks-pass env:RAINSHINE_KEYSTORE_PASSWORD --key-pass env:RAINSHINE_KEYSTORE_PASSWORD --out "dist/Rainshine-$abi-preview.apk" "$RUNNER_TEMP/aligned-$abi.apk"
+            "$TOOLS/apksigner" verify --verbose --print-certs "dist/Rainshine-$abi-preview.apk" | tee "$RUNNER_TEMP/signer-$abi.txt"
+            digest="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/signer-$abi.txt")"
+            if [[ ! "$digest" =~ ^[[:xdigit:]]{64}$ || ( -n "$signer" && "$signer" != "$digest" ) ]]; then
+              echo "::error::Could not verify an identical signing certificate on both APKs."
+              exit 1
+            fi
+            signer="$digest"
             "$TOOLS/zipalign" -P 16 -c 4 "dist/Rainshine-$abi-preview.apk"
             "$TOOLS/aapt" dump badging "dist/Rainshine-$abi-preview.apk" > "$RUNNER_TEMP/badging-$abi.txt"
             grep -F "package: name='com.ethanrabb.weather'" "$RUNNER_TEMP/badging-$abi.txt"
             if grep -q "^testOnly" "$RUNNER_TEMP/badging-$abi.txt"; then echo "Unexpected testOnly APK"; exit 1; fi
             head -15 "$RUNNER_TEMP/badging-$abi.txt"
           done
-          rm -f "$KEY" "$RUNNER_TEMP"/aligned-*.apk
+          echo "certificate_sha256=$signer" >> "$GITHUB_OUTPUT"
           (cd dist && sha256sum Rainshine-arm64-v8a-preview.apk > SHA256SUMS)
       - name: Upload signature-verified APKs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -115,16 +145,33 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNER_SHA256: ${{ steps.sign.outputs.certificate_sha256 }}
         run: |
           tag="rainshine-preview-${GITHUB_SHA:0:10}-${GITHUB_RUN_ID}"
           if [ "$QUICK_PREVIEW" = "true" ]; then
             title="Rainshine quick preview"
-            notes="Release-mode preview APK with temporary signing certificate. Compiled, targeted unit tests and map smoke tests passed; signature and ZIP alignment verified. Android emulator installation/launch check intentionally skipped for rapid UI iteration. Only ARM64 is published."
+            notes="Release-mode preview APK signed with the permanent Rainshine key. Compiled, targeted unit tests and map smoke tests passed; signature and ZIP alignment verified. Android emulator installation/launch check intentionally skipped for rapid UI iteration. Only ARM64 is published."
           else
             title="Rainshine install-tested preview"
-            notes="Release-mode preview APK with temporary signing certificate. Signature, ZIP alignment, and universal APK install/launch beside original Breezy verified on an Android 15 emulator. Only the ARM64 APK is published; universal APK is retained inside CI for emulator test."
+            notes="Release-mode preview APK signed with the permanent Rainshine key. Signature, ZIP alignment, and universal APK install/launch beside original Breezy verified on an Android 15 emulator. Only the ARM64 APK is published; universal APK is retained inside CI for emulator test."
           fi
-          notes="$notes Preview signing can change between builds; this is not the permanent signing key."
+          notes="$notes"
+          gh release create "$tag" dist/Rainshine-arm64-v8a-preview.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+          echo "release_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_OUTPUT"
+      - name: Report preview result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+          RELEASE_URL: ${{ steps.publish.outputs.release_url }}
+        run: |
+          state=failure
+          target="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ "$JOB_STATUS" = "success" ]; then state=success; fi
+          if [ -n "$RELEASE_URL" ]; then target="$RELEASE_URL"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f "state=$state" -f context=rainshine/preview -f "target_url=$target"
+\n\n'"Signing certificate SHA-256: $SIGNER_SHA256"
           gh release create "$tag" dist/Rainshine-arm64-v8a-preview.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
           echo "release_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_OUTPUT"
       - name: Report preview result
