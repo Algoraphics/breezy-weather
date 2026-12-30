@@ -78,18 +78,17 @@ class MeteorShowerImplementor(
 
         private fun init(firstTime: Boolean) {
             progress = 0
-            delay = (random.nextInt(METEOR_REVIVE_SEC_MAX - METEOR_REVIVE_SEC_MIN) + METEOR_REVIVE_SEC_MIN)
+            delay = (random.nextInt(METEOR_REVIVE_SEC_MAX - METEOR_REVIVE_SEC_MIN + 1) + METEOR_REVIVE_SEC_MIN)
                 .seconds.inWholeMilliseconds
 
-            x = random.nextInt(mCanvasSize).toFloat()
-            y = if (!firstTime) {
-                random.nextInt(mCanvasSize) - maxHeight - mCanvasSize
-            } else {
-                // prevents spawning all at once
-                mCanvasSize.toFloat() * 2
-            }
-
+            // Choose a trajectory crossing the visible upper sky rather than a random
+            // point in the much larger rotated square, which may miss the screen.
+            val angle = Math.toRadians(60.0)
+            val dx = (random.nextFloat() - 0.5f) * 0.6f * mViewWidth
+            val dy = -0.30f * mViewHeight
+            x = (mCanvasSize * 0.5 + dx * cos(angle) + dy * sin(angle) - width * 0.5).toFloat()
             height = minHeight + random.nextFloat() * (maxHeight - minHeight)
+            y = if (firstTime) mCanvasSize.toFloat() * 2 else -height - 0.05f * mCanvasSize
             buildRectF()
         }
 
@@ -100,9 +99,11 @@ class MeteorShowerImplementor(
         }
 
         fun update(interval: Long, deltaRotation3D: Float) {
+            // Count from the previous launch, including flight time. The single
+            // meteor never overlaps itself, and the next launch is 20–30s later.
+            progress += interval.coerceAtLeast(0)
             if (y > mCanvasSize) {
-                progress += interval
-                if (progress > delay) init(false)
+                if (progress >= delay) init(false)
                 return
             }
             move(interval, deltaRotation3D)
@@ -171,12 +172,12 @@ class MeteorShowerImplementor(
             Color.rgb(240, 220, 151)
         )
 
-        mMeteors = Array(if (mAnimate) 10 else 0) {
+        mMeteors = Array(if (mAnimate) 1 else 0) {
             Meteor(
                 viewWidth,
                 viewHeight,
-                colors[random.nextInt(colors.size)],
-                random.nextFloat(),
+                Color.WHITE,
+                0.25f + 0.75f * random.nextFloat(),
                 random
             )
         }
@@ -266,8 +267,8 @@ class MeteorShowerImplementor(
 
     companion object {
         private const val INITIAL_ROTATION_3D = 1000f
-        private const val METEOR_REVIVE_SEC_MIN = 5
-        private const val METEOR_REVIVE_SEC_MAX = 25
+        private const val METEOR_REVIVE_SEC_MIN = 20
+        private const val METEOR_REVIVE_SEC_MAX = 30
 
         @get:ColorInt
         val themeColor: Int
