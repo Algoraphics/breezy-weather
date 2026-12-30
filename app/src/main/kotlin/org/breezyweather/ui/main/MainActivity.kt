@@ -190,7 +190,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
                     latitude in -90.0..90.0 && longitude in -180.0..180.0
                 ) {
                     if (layerDestination != null) dismissForecastLayer() else setManagementFragmentVisibility(false)
-                    viewModel.askToAddLocation(this, latitude, longitude, exactPoint = true)
+                    viewModel.previewMapLocation(this, latitude, longitude)
                 }
             }
         }
@@ -927,7 +927,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             onClose = { dismissForecastLayer() },
             onSelect = { latitude, longitude ->
                 dismissForecastLayer()
-                viewModel.askToAddLocation(this, latitude, longitude, exactPoint = true)
+                viewModel.previewMapLocation(this, latitude, longitude)
             },
             onFallback = { latitude, longitude ->
                 dismissForecastLayer(animate = false)

@@ -59,7 +59,6 @@ import org.breezyweather.common.source.RefreshError
 import org.breezyweather.common.utils.helpers.SnackbarHelper
 import org.breezyweather.domain.location.model.applyPreferredForecastSource
 import org.breezyweather.domain.location.model.getPlace
-import org.breezyweather.domain.location.model.isCloseTo
 import org.breezyweather.domain.settings.CurrentLocationStore
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.sources.RefreshHelper
@@ -520,7 +519,10 @@ class MainActivityViewModel @Inject constructor(
             setLocation(existing.formattedId)
             return
         }
-        if (!location.isUsable) return
+        if (location.isUsable) openForecastPreview(location)
+    }
+
+    private fun openForecastPreview(location: Location) {
         leavePreview()
         cancelRequest()
         showPreview(location)
@@ -740,108 +742,74 @@ class MainActivityViewModel @Inject constructor(
         return true
     }
 
-    /**
-     * Does nothing when the location is invalid
-     */
     private val mapPinMutex = Mutex()
 
-    fun askToAddLocation(
-        context: Context,
-        latitude: Double,
-        longitude: Double,
-        exactPoint: Boolean = false,
-    ) {
-        val location = Location(latitude = latitude, longitude = longitude)
-        if (exactPoint && jumpToExistingMapLocation(context, latitude, longitude)) return
-        if (exactPoint && !mapPinMutex.tryLock()) {
-            Toast.makeText(context, R.string.rainshine_map_grid_checking, Toast.LENGTH_SHORT).show()
-            return
-        }
+    fun previewMapLocation(context: Context, latitude: Double, longitude: Double) {
+        val point = Location(latitude = latitude, longitude = longitude)
+        if (!point.isUsable || jumpToExistingMapLocation(context, latitude, longitude)) return
 
-        val duplicate = !exactPoint && validLocationList.value.any { it.isCloseTo(location) }
-        if (duplicate) {
-            SnackbarHelper.showSnackbar(context.getString(R.string.location_message_already_exists))
-        } else {
-            viewModelScope.launchIO {
-                _locationListLoading.value = true
-                try {
-                    val locationWithInfo = refreshHelper.requestReverseGeocoding(
-                        sourceManager.getReverseGeocodingSource(BuildConfig.DEFAULT_GEOCODING_SOURCE)!!,
-                        location,
-                        context
-                    )
-                    if (locationWithInfo.hasValidCountryCode) {
-                        var configuredLocation = locationWithInfo.copy(needsGeocodeRefresh = true)
-                            .applyPreferredForecastSource(context, sourceManager)
-                        if (exactPoint && configuredLocation.forecastSource == "nws") {
-                            val nws = sourceManager.getWeatherSource("nws") as? NwsServiceStub
-                            val gridParameters = nws?.let { lookupNwsGrid(context, it, configuredLocation) }
-                            val selectedGrid = NwsGridCell.from(gridParameters)
-                            if (nws == null || gridParameters == null || selectedGrid == null) {
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                    Toast.makeText(context, R.string.rainshine_grid_unavailable, Toast.LENGTH_SHORT).show()
-                                }
-                                return@launchIO
-                            }
-                            when (val match = findSavedNwsGrid(context, nws, selectedGrid)) {
-                                is NwsGridMatch.Existing -> {
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                        showSavedMapLocation(context, match.favorite)
-                                    }
-                                    return@launchIO
-                                }
-                                NwsGridMatch.Unknown -> {
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                        Toast.makeText(context, R.string.rainshine_grid_unavailable, Toast.LENGTH_SHORT).show()
-                                    }
-                                    return@launchIO
-                                }
-                                NwsGridMatch.Distinct -> Unit
-                            }
-                            configuredLocation = configuredLocation.copy(
-                                parameters = configuredLocation.parameters + ("nws" to
-                                    (configuredLocation.parameters["nws"].orEmpty() + gridParameters))
-                            )
-                        }
-                        val readyLocation = if (configuredLocation.isTimeZoneInvalid) {
-                            configuredLocation.copy(timeZone = refreshHelper.getTimeZoneForLocation(context, configuredLocation))
-                        } else {
-                            configuredLocation
-                        }
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                            // Recheck after geocoding in case a matching favorite was added meanwhile.
-                            if (!exactPoint || !jumpToExistingMapLocation(context, latitude, longitude)) {
-                                val added = addLocation(readyLocation)
-                                if (!added && exactPoint) {
-                                    validLocationList.value.firstOrNull { it.formattedId == readyLocation.formattedId }?.let {
-                                        setLocation(it.formattedId)
-                                        Toast.makeText(context, context.getString(R.string.rainshine_opened_saved_location,
-                                            it.getPlace(context)), Toast.LENGTH_SHORT).show()
-                                    }
-                                } else {
-                                    SnackbarHelper.showSnackbar(
-                                        context.getString(
-                                            if (added) R.string.location_message_added else R.string.location_message_already_exists
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    } else if (exactPoint) {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                            SnackbarHelper.showSnackbar(context.getString(R.string.rainshine_map_unavailable))
-                        }
+        viewModelScope.launch {
+            if (!mapPinMutex.tryLock()) {
+                Toast.makeText(context, R.string.rainshine_map_grid_checking, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            _locationListLoading.value = true
+            try {
+                val location = withContext(Dispatchers.IO) {
+                    val geocoder = sourceManager.getReverseGeocodingSource(BuildConfig.DEFAULT_GEOCODING_SOURCE)
+                        ?: return@withContext null
+                    val resolved = refreshHelper.requestReverseGeocoding(geocoder, point, context)
+                    if (!resolved.hasValidCountryCode) return@withContext null
+                    val configured = resolved.copy(needsGeocodeRefresh = true)
+                        .applyPreferredForecastSource(context, sourceManager)
+                    if (configured.isTimeZoneInvalid) {
+                        configured.copy(timeZone = refreshHelper.getTimeZoneForLocation(context, configured))
+                    } else {
+                        configured
                     }
-                } catch (_: Exception) {
-                    if (exactPoint) {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                            SnackbarHelper.showSnackbar(context.getString(R.string.rainshine_map_unavailable))
-                        }
-                    }
-                } finally {
-                    _locationListLoading.value = false
-                    if (exactPoint) mapPinMutex.unlock()
                 }
+                if (location == null) {
+                    SnackbarHelper.showSnackbar(context.getString(R.string.rainshine_map_unavailable))
+                    return@launch
+                }
+
+                val preview = if (location.forecastSource == "nws") {
+                    val nws = sourceManager.getWeatherSource("nws") as? NwsServiceStub
+                    val parameters = nws?.let { withContext(Dispatchers.IO) { lookupNwsGrid(context, it, location) } }
+                    val selectedGrid = NwsGridCell.from(parameters)
+                    if (nws == null || parameters == null || selectedGrid == null) {
+                        Toast.makeText(context, R.string.rainshine_grid_unavailable, Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+
+                    when (val match = withContext(Dispatchers.IO) { findSavedNwsGrid(context, nws, selectedGrid) }) {
+                        is NwsGridMatch.Existing -> {
+                            showSavedMapLocation(context, match.favorite)
+                            return@launch
+                        }
+                        NwsGridMatch.Unknown -> {
+                            Toast.makeText(context, R.string.rainshine_grid_unavailable, Toast.LENGTH_SHORT).show()
+                            return@launch
+                        }
+                        NwsGridMatch.Distinct -> location.copy(
+                            parameters = location.parameters + ("nws" to
+                                (location.parameters["nws"].orEmpty() + parameters))
+                        )
+                    }
+                } else {
+                    location
+                }
+
+                // A favorite may have been added while the point was being resolved.
+                if (!jumpToExistingMapLocation(context, latitude, longitude)) openForecastPreview(preview)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                SnackbarHelper.showSnackbar(context.getString(R.string.rainshine_map_unavailable))
+            } finally {
+                _locationListLoading.value = false
+                mapPinMutex.unlock()
             }
         }
     }
