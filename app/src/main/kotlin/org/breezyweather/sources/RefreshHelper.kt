@@ -38,12 +38,14 @@ import breezyweather.domain.weather.wrappers.WeatherWrapper
 import com.google.maps.android.SphericalUtil
 import com.google.maps.android.model.LatLng
 import io.reactivex.rxjava3.core.Observable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.rx3.awaitFirstOrElse
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import org.breezyweather.BreezyWeather
 import org.breezyweather.BuildConfig
 import org.breezyweather.common.exceptions.ApiKeyMissingException
@@ -566,6 +568,9 @@ class RefreshHelper @Inject constructor(
                 .getIsoFormattedDate(location)
                 .toDateNoHour(location.timeZone)!!
             var forecastUpdateTime = base.forecastUpdateTime
+            var forecastExtensionStart = base.forecastExtensionStart.takeIf { location.forecastSource == "nws" }
+            var freshPrimaryForecast = false
+            var freshPrimaryHours = false
             var currentUpdateTime = base.currentUpdateTime
             var airQualityUpdateTime = base.airQualityUpdateTime
             var pollenUpdateTime = base.pollenUpdateTime
@@ -778,6 +783,7 @@ class RefreshHelper @Inject constructor(
                                     null
                                 } else {
                                     forecastUpdateTime = Date()
+                                    freshPrimaryForecast = true
                                     it
                                 }
                             }
@@ -793,7 +799,7 @@ class RefreshHelper @Inject constructor(
                         ) {
                             null
                         } else {
-                            sourceCalls.getOrElse(location.forecastSource) { null }?.hourlyForecast
+                            sourceCalls.getOrElse(location.forecastSource) { null }?.hourlyForecast?.also { freshPrimaryHours = true }
                         }
                     } else {
                         null
@@ -907,11 +913,52 @@ class RefreshHelper @Inject constructor(
                 )
             }
 
+            // Best-effort long range only after a fresh successful NWS forecast.
+            // A failure must not discard or mark the actual NWS forecast as failed.
+            val forecastWithExtension = if (freshPrimaryForecast && location.forecastSource == "nws") {
+                val primary = if (!freshPrimaryHours && base.forecastExtensionStart != null) {
+                    weatherWrapper.copy(hourlyForecast = weatherWrapper.hourlyForecast?.filter {
+                        it.date < base.forecastExtensionStart!!
+                    })
+                } else {
+                    weatherWrapper
+                }
+                forecastExtensionStart = null
+                val today = Date()
+                val extended = if (extensionNeeded(primary, location.timeZone, today)) {
+                    try {
+                        val extension = sourceManager.getWeatherSource("openmeteo")
+                        val fallback = withTimeoutOrNull(12_000L) {
+                            extension?.requestWeather(
+                                context,
+                                location.copy(parameters = locationParameters - "openmeteo"),
+                                listOf(SourceFeature.FORECAST)
+                            )?.awaitFirstOrElse { WeatherWrapper() }
+                        }
+                        if (fallback != null && fallback.failedFeatures?.containsKey(SourceFeature.FORECAST) != true) {
+                            extendForecast(primary, fallback, location.timeZone, today)
+                        } else {
+                            ForecastExtension(primary)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        ForecastExtension(primary)
+                    }
+                } else {
+                    ForecastExtension(primary)
+                }
+                forecastExtensionStart = extended.start
+                extended.weather
+            } else {
+                weatherWrapper
+            }
+
             // COMPLETING DATA
 
             // 1) Creates hours/days back to yesterday 00:00 if they are missing from the new refresh
             val weatherWrapperCompleted = completeNewWeatherWithPreviousData(
-                weatherWrapper,
+                forecastWithExtension,
                 location.weather,
                 yesterdayMidnight,
                 location.airQualitySource,
@@ -971,6 +1018,7 @@ class RefreshHelper @Inject constructor(
             val weather = Weather(
                 base = base.copy(
                     forecastUpdateTime = forecastUpdateTime,
+                    forecastExtensionStart = forecastExtensionStart,
                     currentUpdateTime = currentUpdateTime,
                     airQualityUpdateTime = airQualityUpdateTime,
                     pollenUpdateTime = pollenUpdateTime,

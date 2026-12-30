@@ -60,6 +60,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -382,7 +389,10 @@ fun DailyPagerContent(
 
         // We are doing a subList to take into account 3-hourly/6-hourly
         // For example, a complete chart can be from 02:00 to 02:00 the next day
-        location.weather!!.hourlyForecast.subList(firstHourlyIndex, lastHourlyIndex + 1).toImmutableList()
+        val extensionStart = location.weather!!.base.forecastExtensionStart
+        location.weather!!.hourlyForecast.subList(firstHourlyIndex, lastHourlyIndex + 1)
+            .filter { extensionStart == null || (it.date >= extensionStart) == (daily.date >= extensionStart) }
+            .toImmutableList()
     }
 
     val currentUpdateTime = remember(location) {
@@ -398,6 +408,20 @@ fun DailyPagerContent(
     Column(
         modifier = modifier
     ) {
+        if (location.weather?.base?.forecastExtensionStart?.let { daily.date >= it } == true) {
+            Text(
+                buildAnnotatedString {
+                    withLink(LinkAnnotation.Url(
+                        "https://open-meteo.com/en/license",
+                        TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
+                    )) {
+                        append("Long-range forecast: Open-Meteo (CC BY 4.0)")
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
         when (selectedChart) {
             DetailScreen.TAG_CONDITIONS, DetailScreen.TAG_FEELS_LIKE -> {
                 DetailsConditions(

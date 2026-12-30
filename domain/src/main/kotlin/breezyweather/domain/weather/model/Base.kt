@@ -34,4 +34,6 @@ data class Base(
     val normalsUpdateTime: Date? = null,
     val normalsUpdateLatitude: Double = 0.0,
     val normalsUpdateLongitude: Double = 0.0,
+    /** First destination-local day sourced from the Open-Meteo forecast extension. */
+    val forecastExtensionStart: Date? = null,
 ) : Serializable

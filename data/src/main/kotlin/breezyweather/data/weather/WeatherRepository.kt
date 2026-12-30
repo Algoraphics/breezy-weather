@@ -138,6 +138,7 @@ class WeatherRepository(
                 normalsUpdateTime = weather.base.normalsUpdateTime?.time,
                 normalsUpdateLatitude = weather.base.normalsUpdateLatitude,
                 normalsUpdateLongitude = weather.base.normalsUpdateLongitude,
+                forecastExtensionStart = weather.base.forecastExtensionStart?.time,
 
                 // current
                 weatherText = weather.current?.weatherText,
