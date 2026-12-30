@@ -94,7 +94,6 @@ class WidgetItemView @JvmOverloads constructor(
         // title text.
         if (mTitleText != null) {
             val fontMetrics = mTitleTextPaint.fontMetrics
-            height += context.dpToPx(MARGIN_VERTICAL_DIP.toFloat())
             mTitleTextBaseLine = height - fontMetrics.top
             height += fontMetrics.bottom - fontMetrics.top
             height += textMargin
@@ -124,10 +123,8 @@ class WidgetItemView @JvmOverloads constructor(
             MeasureSpec.makeMeasureSpec(trendViewHeight, MeasureSpec.EXACTLY)
         )
         height += trendItemView.measuredHeight
-        val bottomMargin = context.dpToPx(MARGIN_VERTICAL_DIP.toFloat())
-        val rows = overviewRows.measureBottom(0, bottomMargin)
-        height += rows + bottomMargin
-        overviewRows.measureBottom(height.toInt(), bottomMargin)
+        height += overviewRows.measureBottom(0, 0f)
+        overviewRows.measureBottom(height.toInt(), 0f)
         setMeasuredDimension(mWidth.toInt(), height.toInt())
     }
 
@@ -231,6 +228,5 @@ class WidgetItemView @JvmOverloads constructor(
         const val TREND_VIEW_HEIGHT_DIP = 96
         const val TEXT_MARGIN_DIP = 1
         const val ICON_MARGIN_DIP = 2
-        const val MARGIN_VERTICAL_DIP = 4
     }
 }
