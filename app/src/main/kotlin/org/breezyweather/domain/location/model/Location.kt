@@ -45,7 +45,7 @@ fun Location.getPlace(context: Context, showCurrentPositionInPriority: Boolean =
 }
 
 
-private val usStateNames = mapOf(
+internal val usStateNames = mapOf(
     "ALABAMA" to "AL", "ALASKA" to "AK", "ARIZONA" to "AZ", "ARKANSAS" to "AR",
     "CALIFORNIA" to "CA", "COLORADO" to "CO", "CONNECTICUT" to "CT", "DELAWARE" to "DE",
     "FLORIDA" to "FL", "GEORGIA" to "GA", "HAWAII" to "HI", "IDAHO" to "ID",

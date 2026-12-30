@@ -1,5 +1,10 @@
 package org.breezyweather
 
+import org.breezyweather.sources.openmeteo.GeocodingLookup
+import org.breezyweather.sources.openmeteo.qualifiedLookup
+import org.breezyweather.sources.openmeteo.fallbackLookups
+import org.breezyweather.sources.openmeteo.rankLocationResults
+import org.breezyweather.sources.openmeteo.json.OpenMeteoLocationResult
 import breezyweather.domain.location.model.Location
 import org.breezyweather.domain.location.model.forecastTitleWithRegion
 import breezyweather.domain.weather.model.Daily
@@ -33,6 +38,28 @@ import java.util.Date
 import java.util.TimeZone
 
 class RainshineDailySummaryTest {
+    @Test
+    fun locationSearchMatchesTermsAcrossCityRegionAndCountry() {
+        val rome = OpenMeteoLocationResult(1, "Rome", 41.9, 12.5, "Europe/Rome", "IT",
+            "Italy", "Lazio", null, null, null, 2_800_000L)
+        val georgia = OpenMeteoLocationResult(2, "Rome", 34.2, -85.2, "America/New_York", "US",
+            "United States", "Georgia", null, null, null, 37_000L)
+        val portland = OpenMeteoLocationResult(3, "Portland", 45.5, -122.7, "America/Los_Angeles", "US",
+            "United States", "Oregon", null, null, null, 650_000L)
+        val candidates = listOf(georgia, rome, portland)
+        rankLocationResults("Rome", candidates).first().id shouldBe rome.id
+        rankLocationResults("Rome Italy", candidates).map { it.id } shouldBe listOf(rome.id)
+        rankLocationResults("Italy Rome", candidates).map { it.id } shouldBe listOf(rome.id)
+        rankLocationResults("Rome Ita", candidates).map { it.id } shouldBe listOf(rome.id)
+        rankLocationResults("rome, GA", candidates).map { it.id } shouldBe listOf(georgia.id)
+        rankLocationResults("Portland Oregon", candidates).map { it.id } shouldBe listOf(portland.id)
+        qualifiedLookup("Rome Italy") shouldBe GeocodingLookup("rome", "IT")
+        qualifiedLookup("Italy Rome") shouldBe GeocodingLookup("rome", "IT")
+        qualifiedLookup("Portland OR") shouldBe GeocodingLookup("portland, OREGON", "US")
+        qualifiedLookup("New York") shouldBe null
+        fallbackLookups("San Francisco Calif").first() shouldBe GeocodingLookup("san francisco")
+    }
+
     @Test
     fun temporaryForecastStoreOnlyReturnsMatchingLocation() {
         val first = Location(latitude = 37.6, longitude = -122.4)

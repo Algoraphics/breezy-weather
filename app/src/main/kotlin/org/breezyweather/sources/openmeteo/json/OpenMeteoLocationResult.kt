@@ -35,4 +35,5 @@ data class OpenMeteoLocationResult(
     val admin2: String?,
     val admin3: String?,
     val admin4: String?,
+    val population: Long? = null,
 )

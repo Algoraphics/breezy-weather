@@ -130,7 +130,7 @@
             android:maxLines="1"
             android:ellipsize="end"
             android:includeFontPadding="false"
-            android:textSize="7sp"
+            android:textSize="10sp"
             android:textColor="?attr/colorSurfaceInverse"
             android:textAlignment="textEnd"
             tools:text="1 minute ago" />

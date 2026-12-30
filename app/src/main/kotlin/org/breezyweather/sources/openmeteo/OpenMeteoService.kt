@@ -610,19 +610,32 @@ class OpenMeteoService @Inject constructor(
         query: String,
     ): Observable<List<LocationAddressInfo>> {
         val language = context.currentLocale.code
-        val worldwide = mGeocodingApi.getLocations(query, count = 50, language = language)
-            .map(::validSearchResults)
-        // Query US independently so a globally popular name does not crowd out US matches.
-        // If that optional preference query fails, the regular worldwide search still works.
-        val us = mGeocodingApi.getLocations(query, count = 40, language = language, countryCode = "US")
-            .map(::validSearchResults)
-            .onErrorReturnItem(emptyList())
-        return Observable.zip(us, worldwide) { preferred, global ->
-            (preferred + global)
-                .distinctBy { it.id }
-                .sortedBy { if (it.countryCode.equals("US", ignoreCase = true)) 0 else 1 }
-                .map(::convertLocation)
+        fun lookup(spec: GeocodingLookup, count: Int = 50): Observable<List<OpenMeteoLocationResult>> =
+            mGeocodingApi.getLocations(spec.name, count = count, language = language, countryCode = spec.countryCode)
+                .map(::validSearchResults)
+
+        val worldwide = lookup(GeocodingLookup(query))
+        if (locationWords(query).size <= 1) {
+            // Keep US matches in the candidate pool without placing tiny US places ahead
+            // of much more likely large international cities with the same name.
+            val us = lookup(GeocodingLookup(query, "US"), 40).onErrorReturnItem(emptyList())
+            return Observable.zip(worldwide, us) { global, local ->
+                rankLocationResults(query, global + local).map(::convertLocation)
+            }
         }
+
+        val qualified = qualifiedLookup(query)
+        val extra = qualified?.let { lookup(it, 100).onErrorReturnItem(emptyList()) }
+            ?: Observable.just(emptyList<OpenMeteoLocationResult>())
+        return Observable.zip(worldwide.onErrorReturnItem(emptyList()), extra) { global, targeted ->
+            rankLocationResults(query, global + targeted)
+        }.flatMap { ranked ->
+            if (ranked.isNotEmpty()) Observable.just(ranked)
+            else Observable.fromIterable(fallbackLookups(query))
+                .flatMap { spec -> lookup(spec, 100).onErrorReturnItem(emptyList()) }
+                .toList().toObservable()
+                .map { lists -> rankLocationResults(query, lists.flatten()) }
+        }.map { ranked -> ranked.map(::convertLocation) }
     }
 
     private fun validSearchResults(response: OpenMeteoLocationResults): List<OpenMeteoLocationResult> =
