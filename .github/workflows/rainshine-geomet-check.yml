@@ -1,0 +1,83 @@
+name: Rainshine GeoMet verification
+on:
+  push:
+    branches: [rainshine-verify-geomet]
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  geomet:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check two temperature forecast tiles
+        run: |
+          python3 - <<'PY' | tee "$RUNNER_TEMP/geomet-check.log"
+          import datetime as dt
+          import runpy
+          import time
+
+          p = runpy.run_path("rainshine/tests/weather-provider-probe.py")
+          endpoint, layer, now = p["GEOMET"], p["TEMPERATURE"], p["NOW"]
+          resolution = {"REQUEST": "GetCapabilities", "layer": layer}
+          catalog = p["fetch"]("GeoMet temperature catalog", endpoint, resolution, 512_000)
+          if not catalog:
+              time.sleep(2)
+              catalog = p["fetch"]("GeoMet temperature catalog retry", endpoint, resolution, 512_000)
+          raw, dimension, run = p["dimensions"](catalog, layer)
+          frames = p["valid_times"](raw)
+          print(f"GeoMet forecast valid times: {len(frames)}", flush=True)
+          if dimension != "time" or len(frames) < 2:
+              raise SystemExit("GeoMet did not advertise a usable temperature timeline")
+          start = min(frames, key=lambda stamp: abs(stamp - now))
+          later = min(frames, key=lambda stamp: abs(stamp - (start + dt.timedelta(hours=12))))
+          if start == later:
+              later = next(stamp for stamp in frames if stamp != start)
+
+          bodies = []
+          world = 20037508.342789244
+          step = 2 * world / 128
+          x, y = -world + 30 * step, world - 49 * step
+          for stamp in (start, later):
+              query = {
+                  "REQUEST": "GetMap", "LAYERS": layer, "STYLES": "", "CRS": "EPSG:3857",
+                  "WIDTH": 256, "HEIGHT": 256, "FORMAT": "image/png", "TRANSPARENT": "TRUE",
+                  "BBOX": f"{x},{y-step},{x+step},{y}", "INTERPOLATION": "TRUE",
+                  "TIME": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
+              }
+              if run and run <= now:
+                  query["DIM_REFERENCE_TIME"] = run.strftime("%Y-%m-%dT%H:%M:%SZ")
+              tile = p["fetch"]("GeoMet sample tile", endpoint, query, 1_000_000)
+              visible = p["png_visibility"](tile)
+              print(f"GeoMet sample {stamp.isoformat()} PNG visibility: {visible}", flush=True)
+              if not visible.startswith("visible"):
+                  raise SystemExit("GeoMet did not render a visible temperature tile")
+              bodies.append(tile)
+          if bodies[0] == bodies[1]:
+              raise SystemExit("GeoMet returned identical images for two forecast times")
+          print("GeoMet returned distinct visible temperatures for both samples", flush=True)
+          PY
+      - name: Report verification
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          target="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          n=0
+          if [ -f "$RUNNER_TEMP/geomet-check.log" ]; then
+            while IFS= read -r line; do
+              n=$((n+1))
+              summary="$(printf '%s' "$line" | cut -c1-135)"
+              gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+                -f state=success -f context="rainshine/geomet-detail-$n" -f "description=$summary"
+            done < <(head -n 12 "$RUNNER_TEMP/geomet-check.log")
+          fi
+          state=failure
+          if [ "$JOB_STATUS" = success ]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f "state=$state" -f context=rainshine/geomet-check -f "target_url=$target"
