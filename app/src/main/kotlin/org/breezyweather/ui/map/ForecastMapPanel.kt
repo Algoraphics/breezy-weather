@@ -78,7 +78,7 @@ internal class ForecastMapPanel(
     private lateinit var back: ImageButton
     private lateinit var recenter: ImageButton
     private lateinit var compass: ImageButton
-    private lateinit var layers: TextView
+    private lateinit var layers: ImageButton
     private lateinit var use: TextView
     private lateinit var attribution: TextView
     private lateinit var elevation: TextView
@@ -139,11 +139,11 @@ internal class ForecastMapPanel(
         selectedDot = addDot(0xff0879c4.toInt(), 18)
         currentDot = addDot(0xff2988f0.toInt(), 14)
         back = iconButton(R.drawable.ic_toolbar_back, android.R.string.cancel) { onClose() }
-        layers = pill(activity.getString(R.string.rainshine_map_layer_menu)).apply {
-            setOnClickListener { weatherLayers?.toggleMenu() }
+        layers = iconButton(R.drawable.ic_rainshine_layers, R.string.rainshine_map_layer_menu) {
+            weatherLayers?.toggleMenu()
         }
         root.addView(back, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START))
-        root.addView(layers, FrameLayout.LayoutParams(-2, dp(48), Gravity.TOP or Gravity.END))
+        root.addView(layers, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END))
         recenter = iconButton(R.drawable.ic_rainshine_recenter, R.string.rainshine_recenter_map) {
             requestCurrentPosition()
         }
@@ -219,7 +219,14 @@ internal class ForecastMapPanel(
                 }
             },
             onTimelineLayoutChanged = ::updateControlsInsets,
-            initiallyShown = !embedded
+            initiallyShown = !embedded,
+            captureMap = { callback ->
+                val currentMap = map
+                val currentView = mapView
+                if (currentMap != null && currentView != null && !disposed) {
+                    runCatching { currentMap.snapshot { bitmap -> callback(bitmap, currentView) } }
+                }
+            }
         )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { container, insets ->
@@ -272,6 +279,7 @@ internal class ForecastMapPanel(
             ready.addOnCameraIdleListener {
                 updateAnchoredViews()
                 ready.cameraPosition.target?.let { weatherLayers?.updateCoverage(it) }
+                weatherLayers?.refreshMenuBlur()
             }
             ready.cameraPosition.target?.let { weatherLayers?.updateCoverage(it) }
             loadMapStyle()

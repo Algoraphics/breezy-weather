@@ -4,16 +4,19 @@
 package org.breezyweather.ui.map
 
 import android.app.Activity
-import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -44,6 +47,7 @@ internal class WeatherLayerPanel(
     private val selectTopo: (Boolean) -> Unit,
     private val onTimelineLayoutChanged: () -> Unit,
     initiallyShown: Boolean,
+    private val captureMap: ((Bitmap, View) -> Unit) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
@@ -63,17 +67,31 @@ internal class WeatherLayerPanel(
     private var loadedAt = 0L
     private var loading = false
     private var unavailable = false
+    private var failureDetail: String? = null
+    private var blurGeneration = 0
     private var inCoverage = true
     private var dragging = false
     private var updatingSlider = false
 
+    private val menuShell = FrameLayout(activity).apply {
+        background = rounded(0x01ffffff, 18)
+        clipToOutline = true
+        elevation = dp(8).toFloat()
+        visibility = View.GONE
+        isClickable = true
+    }
+    private val blurredMap = ImageView(activity).apply {
+        scaleType = ImageView.ScaleType.FIT_XY
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setRenderEffect(RenderEffect.createBlurEffect(dp(16).toFloat(), dp(16).toFloat(), Shader.TileMode.CLAMP))
+        }
+    }
     private val menu = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(0xfffafafa.toInt(), 18)
-        elevation = dp(8).toFloat()
+        background = rounded(0x80ffffff.toInt(), 18)
         setPadding(dp(12), dp(10), dp(12), dp(12))
         isClickable = true
-        visibility = View.GONE
     }
     private val street = chip(activity.getString(R.string.rainshine_map_street))
     private val topo = chip(activity.getString(R.string.rainshine_map_topo))
@@ -100,7 +118,6 @@ internal class WeatherLayerPanel(
         ellipsize = TextUtils.TruncateAt.END
     }
     private val nowButton = chip(activity.getString(R.string.rainshine_layer_now))
-    private val legendButton = chip(activity.getString(R.string.rainshine_layer_legend))
     private val previousButton = chip("‹").apply {
         contentDescription = activity.getString(R.string.rainshine_layer_previous_time)
         textSize = 20f
@@ -143,7 +160,6 @@ internal class WeatherLayerPanel(
         val topRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
         topRow.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
         topRow.addView(nowButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
-        topRow.addView(legendButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
         timeline.addView(topRow)
         val sliderRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
         sliderRow.addView(previousButton, LinearLayout.LayoutParams(dp(36), dp(38)))
@@ -159,11 +175,6 @@ internal class WeatherLayerPanel(
             } else {
                 selectFrame(WeatherLayerCatalog.nowFrameIndex(frames, System.currentTimeMillis()), byUser = false)
             }
-        }
-        legendButton.setOnClickListener {
-            val frame = frames.getOrNull(frameIndex) ?: return@setOnClickListener
-            val url = frame.legendUrl ?: frame.infoUrl
-            runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         }
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(bar: SeekBar) {
@@ -189,7 +200,12 @@ internal class WeatherLayerPanel(
             }
         })
         root.addView(timeline, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
-        root.addView(menu, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.END))
+        menuShell.addView(blurredMap, FrameLayout.LayoutParams(-1, -1))
+        menuShell.addView(menu, FrameLayout.LayoutParams(-1, -2))
+        root.addView(menuShell, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.END))
+        menuShell.addOnLayoutChangeListener { _, l, t, r, b, oldLeft, oldTop, oldRight, oldBottom ->
+            if (l != oldLeft || t != oldTop || r != oldRight || b != oldBottom) refreshMenuBlur()
+        }
         timeline.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) onTimelineLayoutChanged()
         }
@@ -201,21 +217,44 @@ internal class WeatherLayerPanel(
     }
 
     fun toggleMenu() {
-        if (menu.visibility == View.VISIBLE) dismissMenu()
+        if (menuShell.visibility == View.VISIBLE) dismissMenu()
         else {
             updateChips()
-            menu.visibility = View.VISIBLE
+            menuShell.visibility = View.VISIBLE
+            menuShell.post { refreshMenuBlur() }
+        }
+    }
+
+    fun refreshMenuBlur() {
+        if (!active() || menuShell.visibility != View.VISIBLE || menuShell.width == 0 || menuShell.height == 0) return
+        val generation = ++blurGeneration
+        captureMap { bitmap, mapView ->
+            if (disposed || generation != blurGeneration || menuShell.visibility != View.VISIBLE) return@captureMap
+            if (mapView.width <= 0 || mapView.height <= 0) return@captureMap
+            val xScale = bitmap.width.toFloat() / mapView.width
+            val yScale = bitmap.height.toFloat() / mapView.height
+            val x = ((menuShell.left - mapView.left) * xScale).roundToInt().coerceIn(0, bitmap.width - 1)
+            val y = ((menuShell.top - mapView.top) * yScale).roundToInt().coerceIn(0, bitmap.height - 1)
+            val width = (menuShell.width * xScale).roundToInt().coerceIn(1, bitmap.width - x)
+            val height = (menuShell.height * yScale).roundToInt().coerceIn(1, bitmap.height - y)
+            val cropped = Bitmap.createBitmap(bitmap, x, y, width, height)
+            // Downsampling also provides a soft background on older Android versions.
+            val factor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 2 else 12
+            blurredMap.setImageBitmap(Bitmap.createScaledBitmap(cropped, (width / factor).coerceAtLeast(1),
+                (height / factor).coerceAtLeast(1), true))
         }
     }
 
     fun dismissMenu(): Boolean {
-        if (menu.visibility != View.VISIBLE) return false
-        menu.visibility = View.GONE
+        if (menuShell.visibility != View.VISIBLE) return false
+        menuShell.visibility = View.GONE
+        ++blurGeneration
+        blurredMap.setImageDrawable(null)
         return true
     }
 
     fun isControlAt(rawX: Float, rawY: Float): Boolean =
-        listOf(menu, timeline).any { view ->
+        listOf(menuShell, timeline).any { view ->
             if (view.visibility != View.VISIBLE || !view.isShown) false
             else {
                 val location = IntArray(2)
@@ -230,14 +269,14 @@ internal class WeatherLayerPanel(
         bottomInset = bottom
         val available = (root.width - root.paddingLeft - root.paddingRight - dp(24)).coerceAtLeast(dp(200))
         val panelWidth = minOf(dp(390), available)
-        val menuParams = menu.layoutParams as FrameLayout.LayoutParams
+        val menuParams = menuShell.layoutParams as FrameLayout.LayoutParams
         val menuTop = top + dp(66)
         if (menuParams.width != panelWidth || menuParams.topMargin != menuTop || menuParams.marginEnd != dp(12)) {
             menuParams.width = panelWidth
             menuParams.topMargin = menuTop
             menuParams.marginEnd = dp(12)
             menuParams.marginStart = dp(12)
-            menu.layoutParams = menuParams
+            menuShell.layoutParams = menuParams
         }
         val params = timeline.layoutParams as FrameLayout.LayoutParams
         val timelineBottom = bottom + dp(12)
@@ -267,6 +306,7 @@ internal class WeatherLayerPanel(
         style = ready
         renderedUrl = null
         renderFrame()
+        refreshMenuBlur()
     }
 
     fun setShown(value: Boolean) {
@@ -332,6 +372,7 @@ internal class WeatherLayerPanel(
         followNow = true
         loading = false
         unavailable = false
+        failureDetail = null
         loadedAt = 0L
         timeline.visibility = if (overlay == WeatherOverlay.NONE) View.GONE else View.VISIBLE
         updateChips()
@@ -350,19 +391,24 @@ internal class WeatherLayerPanel(
         if (!keepExisting) frames = emptyList()
         loading = true
         unavailable = false
+        failureDetail = null
         updateSlider()
         loadJob = scope.launch {
+            var errorDetail: String? = null
             val result = try {
                 WeatherLayerCatalog.frames(requested, System.currentTimeMillis())
             } catch (_: CancellationException) {
                 return@launch
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                // The catalog emits concise, non-sensitive diagnostics for the forecast providers.
+                errorDetail = if (e is IllegalStateException) e.message?.take(140) else "network or metadata error"
                 emptyList()
             }
             if (generation != loadGeneration || !active() || selected != requested) return@launch
             loading = false
             if (result.isEmpty()) {
                 unavailable = true
+                failureDetail = errorDetail
             } else {
                 frames = result
                 loadedAt = System.currentTimeMillis()
@@ -451,11 +497,6 @@ internal class WeatherLayerPanel(
         )
         nowButton.isEnabled = !loading
         styleChip(nowButton, followNow)
-        val frame = frames.getOrNull(frameIndex)
-        legendButton.visibility = if (frame == null) View.GONE else View.VISIBLE
-        legendButton.text = activity.getString(
-            if (frame?.legendUrl != null) R.string.rainshine_layer_legend else R.string.rainshine_layer_source
-        )
         updateStatus()
     }
 
@@ -464,18 +505,22 @@ internal class WeatherLayerPanel(
         status.text = when {
             selected == WeatherOverlay.NONE -> ""
             frame == null && loading -> activity.getString(R.string.rainshine_layer_loading)
-            frame == null -> activity.getString(R.string.rainshine_layer_unavailable)
+            frame == null -> activity.getString(R.string.rainshine_layer_unavailable) +
+                (failureDetail?.let { "\n$it" } ?: "")
             else -> {
-                val time = frame.timeMillis?.let {
+                val time = frame.timelineMillis?.let {
                     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)) + " " +
                         java.util.TimeZone.getDefault().getDisplayName(java.util.TimeZone.getDefault().inDaylightTime(Date(it)), java.util.TimeZone.SHORT)
                 } ?: activity.getString(R.string.rainshine_layer_time_unknown)
+                val actual = if (frame.timelineMillis != frame.timeMillis && frame.timeMillis != null)
+                    " · observed " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(frame.timeMillis))
+                else ""
                 val freshness = if (dragging) " · " + activity.getString(R.string.rainshine_layer_release_to_load)
                     else if (loading) " · " + activity.getString(R.string.rainshine_layer_loading)
                     else if (unavailable) " · " + activity.getString(R.string.rainshine_layer_unavailable)
                     else ""
                 val coverage = if (!inCoverage) "\n" + activity.getString(R.string.rainshine_layer_coverage) else ""
-                "${frame.source} · $time$freshness$coverage"
+                "${frame.source} · $time$actual$freshness$coverage"
             }
         }
     }

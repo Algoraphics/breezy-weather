@@ -37,6 +37,7 @@ internal data class WeatherMapFrame(
     val infoUrl: String,
     val opacity: Float = 0.7f,
     val maxZoom: Float = 8f,
+    val timelineMillis: Long? = timeMillis,
 )
 
 internal data class WeatherServiceLayer(
@@ -48,7 +49,8 @@ internal data class WeatherServiceLayer(
 )
 
 internal object WeatherLayerCatalog {
-    private const val NDFD_ENDPOINT = "https://digital.weather.gov/ndfd.conus/wms"
+    private const val NDFD_ENDPOINT = "https://digital.weather.gov/ndfd/wms"
+    private const val NDFD_REGIONAL = "https://digital.weather.gov/ndfd.conus/wms"
     private const val RADAR_ENDPOINT = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
     private const val HRRR_METADATA = "https://mesonet.agron.iastate.edu/data/gis/images/4326/hrrr/refd_1080.json"
     private const val HOUR = 3_600_000L
@@ -59,8 +61,9 @@ internal object WeatherLayerCatalog {
     const val NORTH = 55f
 
     @Volatile private var ndfdCache: Pair<Long, String>? = null
+    @Volatile private var ndfdRegionalCache: Pair<Long, String>? = null
     private val client = OkHttpClient.Builder()
-        .callTimeout(9, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
         .build()
 
     private fun getText(url: String): String {
@@ -70,8 +73,8 @@ internal object WeatherLayerCatalog {
         return client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Weather layer metadata HTTP ${response.code}" }
             val body = response.body ?: error("Missing weather layer metadata")
-            check(body.contentLength() <= 5_000_000L || body.contentLength() < 0)
-            body.string().also { check(it.length <= 5_000_000) }
+            check(body.contentLength() <= 15_000_000L || body.contentLength() < 0)
+            body.string().also { check(it.length <= 15_000_000) }
         }
     }
 
@@ -89,15 +92,63 @@ internal object WeatherLayerCatalog {
                         verifyFrames(hrrrFrames(json.getString("model_init_utc"), now), now)
                     }.getOrDefault(emptyList())
                 }
-                (observed.await() + future.await()).distinctBy { it.kind to it.timeMillis }
-                    .sortedBy { it.timeMillis ?: Long.MIN_VALUE }
+                quarterHourFrames(observed.await() + future.await())
             }
             else -> withContext(Dispatchers.IO) {
-                val cached = ndfdCache?.takeIf { now - it.first in 0L..(5 * MINUTE) }?.second
-                val xml = cached ?: getText(capabilitiesUrl(NDFD_ENDPOINT)).also { ndfdCache = now to it }
-                verifyFrames(forecastFrames(xml, overlay, now), now)
+                loadForecastFrames(overlay, now)
             }
         }
+    }
+
+    private fun loadForecastFrames(overlay: WeatherOverlay, now: Long): List<WeatherMapFrame> {
+        val errors = mutableListOf<String>()
+        // NOAA documents both a regional catalog and the general WMS. Its example
+        // uses bare REQUEST=GetCapabilities and the general endpoint for GetMap.
+        for (catalogEndpoint in listOf(NDFD_REGIONAL, NDFD_ENDPOINT)) {
+            val frames = try {
+                val cache = if (catalogEndpoint == NDFD_REGIONAL) ndfdRegionalCache else ndfdCache
+                val xml = cache?.takeIf { now - it.first in 0L..(5 * MINUTE) }?.second
+                    ?: getText("$catalogEndpoint?REQUEST=GetCapabilities").also {
+                        if (catalogEndpoint == NDFD_REGIONAL) ndfdRegionalCache = now to it else ndfdCache = now to it
+                    }
+                forecastFrames(xml, overlay, now)
+            } catch (e: java.io.IOException) {
+                errors.add("metadata network error")
+                continue
+            } catch (e: Exception) {
+                errors.add(if (e.message?.startsWith("Weather layer metadata HTTP") == true)
+                    e.message.orEmpty() else "metadata could not be read")
+                continue
+            }
+            if (frames.isEmpty()) {
+                errors.add("no forecast times in catalog")
+                continue
+            }
+            for (mapEndpoint in listOf(NDFD_ENDPOINT, NDFD_REGIONAL)) {
+                val candidate = frames.map { it.copy(tileUrl = it.tileUrl.replace(NDFD_ENDPOINT, mapEndpoint)) }
+                try {
+                    val verified = verifyFrames(candidate, now)
+                    if (verified.isNotEmpty()) return verified
+                    errors.add("map response was not a PNG")
+                } catch (e: Exception) {
+                    errors.add("map request failed")
+                }
+            }
+        }
+        error(errors.distinct().joinToString("; ").take(140).ifBlank { "no forecast data" })
+    }
+
+    /** Collapse observations into 15-minute timeline buckets, retaining their real
+     * acquisition time in timeMillis and using that exact time in the tile request.
+     * Forecast providers supply their own time steps: never invent extra frames. */
+    internal fun quarterHourFrames(frames: List<WeatherMapFrame>): List<WeatherMapFrame> {
+        val step = 15 * MINUTE
+        return frames.groupBy { frame ->
+            frame.kind to frame.timeMillis?.let { Math.floorDiv(it, step) * step }
+        }.map { (key, bucket) ->
+            val chosen = bucket.maxByOrNull { it.timeMillis ?: Long.MIN_VALUE }!!
+            chosen.copy(timelineMillis = key.second)
+        }.sortedBy { it.timelineMillis ?: Long.MIN_VALUE }
     }
 
     // Check one representative USA tile before advertising a layer as available. This
@@ -131,15 +182,22 @@ internal object WeatherLayerCatalog {
 
     // XML input is bounded, and external XML resources are never requested.
     internal fun parseCapabilities(xml: String): List<WeatherServiceLayer> {
-        require(!xml.contains("<!DOCTYPE", ignoreCase = true))
+        // Some WMS services emit a legacy external DOCTYPE. Strip a simple
+        // external-only declaration; reject internal subsets/entities outright.
+        require(!xml.contains("<!ENTITY", ignoreCase = true))
+        val document = xml.replace(Regex("<!DOCTYPE[^>\\[]*>", RegexOption.IGNORE_CASE), "")
+        require(!document.contains("<!DOCTYPE", ignoreCase = true))
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
-            isExpandEntityReferences = false
+            runCatching { isExpandEntityReferences = false }
             runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
             runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
         }
-        val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(xml)))
-        val nodes = doc.getElementsByTagNameNS("*", "Layer")
+        val builder = factory.newDocumentBuilder()
+        builder.setEntityResolver { _, _ -> InputSource(StringReader("")) }
+        val doc = builder.parse(InputSource(StringReader(document)))
+        val namespaced = doc.getElementsByTagNameNS("*", "Layer")
+        val nodes = if (namespaced.length > 0) namespaced else doc.getElementsByTagName("Layer")
         return (0 until nodes.length).mapNotNull { index ->
             val node = nodes.item(index) as? Element ?: return@mapNotNull null
             val name = node.child("Name")?.textContent?.trim()?.takeIf { it.isNotBlank() }
@@ -150,7 +208,7 @@ internal object WeatherLayerCatalog {
             var values = emptyList<String>()
             while (ancestor != null && dimension == null) {
                 val candidates = ancestor.elements().filter {
-                    it.localName == "Dimension" || it.localName == "Extent"
+                    (it.localName ?: it.nodeName.substringAfter(':')) in listOf("Dimension", "Extent")
                 }
                 val time = candidates.firstOrNull {
                     val id = it.getAttribute("name").lowercase()
@@ -255,7 +313,7 @@ internal object WeatherLayerCatalog {
         // The MapLibre native raster source replaces the bounding-box token per tile.
         val time = if (validTime != null && layer.timeDimension != null)
             "&${layer.timeDimension.uppercase()}=${encode(validTime)}" else ""
-        val season = if (endpoint == NDFD_ENDPOINT) "&SEASON=0" else ""
+        val season = if (endpoint == NDFD_ENDPOINT || endpoint == NDFD_REGIONAL) "&SEASON=0" else ""
         return "$endpoint?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${encode(layer.name)}" +
             "&STYLES=&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=TRUE" +
             "&BBOX={bbox-epsg-3857}$season$time"

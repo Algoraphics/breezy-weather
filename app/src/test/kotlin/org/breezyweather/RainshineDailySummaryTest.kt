@@ -87,6 +87,41 @@ class RainshineDailySummaryTest {
     }
 
     @Test
+    fun radarTimelineBucketsAtQuarterHoursWithoutChangingProviderTimes() {
+        val xml = """
+            <WMS_Capabilities><Capability><Layer><Layer><Name>conus:conus_bref_qcd</Name>
+                <Dimension name="time">2026-12-30T02:00:00Z/2026-12-30T03:15:00Z/PT5M</Dimension>
+            </Layer></Layer></Capability></WMS_Capabilities>
+        """.trimIndent()
+        val now = java.time.Instant.parse("2026-12-30T03:12:00Z").toEpochMilli()
+        val raw = WeatherLayerCatalog.radarFrames(xml, now)
+        val grouped = WeatherLayerCatalog.quarterHourFrames(raw)
+        grouped.size shouldBe 5
+        grouped.last().timelineMillis shouldBe java.time.Instant.parse("2026-12-30T03:00:00Z").toEpochMilli()
+        grouped.last().timeMillis shouldBe java.time.Instant.parse("2026-12-30T03:10:00Z").toEpochMilli()
+        grouped.last().tileUrl.contains("TIME=2026-12-30T03%3A10%3A00Z") shouldBe true
+        grouped.zipWithNext().all { (a, b) -> b.timelineMillis!! - a.timelineMillis!! == 15 * 60_000L } shouldBe true
+    }
+
+    @Test
+    fun legacyNdfdCapabilitiesAllowExternalDtdWithoutFetchingIt() {
+        val xml = """
+          <?xml version="1.0"?>
+          <!DOCTYPE WMT_MS_Capabilities SYSTEM "https://invalid.example/wms.dtd">
+          <WMT_MS_Capabilities><Capability><Layer>
+            <Layer><Name>ndfd.conus.temp</Name><Title>Temperature</Title>
+              <Dimension name="vtit">2026-12-30T04:00,2026-12-30T05:00</Dimension>
+            </Layer>
+          </Layer></Capability></WMT_MS_Capabilities>
+        """.trimIndent()
+        val now = java.time.Instant.parse("2026-12-30T04:00:00Z").toEpochMilli()
+        val frames = WeatherLayerCatalog.forecastFrames(xml, WeatherOverlay.TEMP, now)
+        frames.size shouldBe 2
+        frames.first().tileUrl.startsWith("https://digital.weather.gov/ndfd/wms?") shouldBe true
+        frames.first().tileUrl.contains("VTIT=2026-12-30T04%3A00") shouldBe true
+    }
+
+    @Test
     fun radarUsesObservedTimesAndOnlyFutureHrrrFrames() {
         val xml = """
             <WMS_Capabilities><Capability><Layer>
