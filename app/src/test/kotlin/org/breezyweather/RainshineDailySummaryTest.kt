@@ -144,7 +144,7 @@ class RainshineDailySummaryTest {
         val now = java.time.Instant.parse("2026-12-30T04:00:00Z").toEpochMilli()
         val frames = WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.TEMP, now).single()
         frames.size shouldBe 2
-        frames.first().tileUrl.startsWith("https://digital.weather.gov/ndfd/wms?") shouldBe true
+        frames.first().tileUrl.startsWith("https://digital.weather.gov/ndfd.conus/wms?") shouldBe true
         frames.first().tileUrl.contains("VTIT=2026-12-30T04%3A00") shouldBe true
     }
 

@@ -117,7 +117,9 @@ const catalog = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/We
 assert.equal(native.includes('snapshot {'),false,'No delayed map screenshot for the panels');
 const backdrop = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/WeatherMapBackdrop.kt','utf8');
 assert.equal((panel.match(/background = panelBackground\(this\)/g)||[]).length,2);
-assert.match(panel,/val tint = 0xbb000000\.toInt\(\)/);
+assert.match(panel,/val tint = \(MAP_CONTROL_COLOR and 0x00ffffff\) or 0xbb000000\.toInt\(\)/);
+assert.match(native,/rounded\(MAP_CONTROL_COLOR, 24\)/);
+assert.match(panel,/rasterResampling\("linear"\)/);
 assert.match(native,/backdropBackground = panelBackground/);
 assert.match(backdrop,/RenderEffect\.createBlurEffect/);
 assert.match(backdrop,/drawRenderNode\(mapContent\)/);
@@ -131,9 +133,11 @@ assert.match(panel,/layer\.setProperties\(rasterOpacity\(buffer\.frame\.opacity\
 assert.match(panel,/if \(pending != null\) return/);
 assert.match(panel,/rasterOpacity\(if \(displayed == null\) frame\.opacity else 0\.005f\)/);
 assert.match(panel,/discardPending\(ready\)\s*if \(frames\.getOrNull\(frameIndex\)\?\.tileUrl != frame\.tileUrl\)/);
-assert.match(catalog,/get_issuancetimes\.php/);
+assert.match(catalog,/digital\.weather\.gov\/ndfd\.conus\/wms/);
+assert.match(catalog,/GEOMET_TEMPERATURE = "GDPS_15km_AirTemp_2m"/);
 assert.match(catalog,/val exact = ndfdLayerFromText\(xml, overlay\)/);
 assert.match(catalog,/ndfd\.conus\.windspd\.gridbarbs/);
 assert.match(catalog,/ndfd\.conus\.windspd\.points\.metric/);
-assert.match(catalog,/\/3\/query[\s\S]*?outFields=idp_validtime/);
+assert.match(catalog,/INTERPOLATION=TRUE/);
+assert.equal(/CloudGIS|get_issuancetimes\.php/.test(catalog),false,'No broken temperature fallback requests');
 console.log('Double-buffer weather overlays and bounded metadata fallback wiring checked (not device rendering)');

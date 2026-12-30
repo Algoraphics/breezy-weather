@@ -80,4 +80,27 @@ class RainshineWeatherLayerCatalogTest {
         """.trimIndent()
         WeatherLayerCatalog.ndfdLayerFromText(xml, WeatherOverlay.TEMP) shouldBe null
     }
+
+    @Test
+    fun geoMetTemperatureRequestsPublishedTimesWithInterpolation() {
+        val xml = """
+            <WMS_Capabilities><Capability><Layer>
+              <Dimension name="reference_time" default="2026-12-30T00:00:00Z">2026-12-30T00:00:00Z</Dimension>
+              <Layer><Name>GDPS_15km_AirTemp_2m</Name>
+                <Dimension name="time">2026-12-30T06:00:00Z/2026-12-30T18:00:00Z/PT3H</Dimension>
+              </Layer>
+            </Layer></Capability></WMS_Capabilities>
+        """.trimIndent()
+        val frames = WeatherLayerCatalog.geometTemperatureFrames(xml, now)
+        frames.map { it.timeMillis } shouldBe listOf(now - 10_800_000L, now, now + 10_800_000L, now + 21_600_000L)
+        frames.all {
+            it.tileUrl.startsWith("https://geo.weather.gc.ca/geomet?") &&
+                it.tileUrl.contains("LAYERS=GDPS_15km_AirTemp_2m") &&
+                it.tileUrl.contains("DIM_REFERENCE_TIME=2026-12-30T00%3A00%3A00Z") &&
+                it.tileUrl.contains("INTERPOLATION=TRUE") && !it.tileUrl.contains("SEASON") &&
+                it.source.contains("Canada")
+        } shouldBe true
+        frames[1].tileUrl.contains("&TIME=2026-12-30T12%3A00%3A00Z") shouldBe true
+    }
+
 }

@@ -45,6 +45,8 @@ import org.maplibre.android.tile.TileOperation
 import kotlin.math.roundToInt
 import kotlin.math.max
 
+internal val MAP_CONTROL_COLOR = 0xff203443.toInt()
+
 internal class ForecastMapPanel(
     private val activity: Activity,
     private var initialLatitude: Double,
@@ -475,7 +477,7 @@ internal class ForecastMapPanel(
         setTextColor(Color.WHITE)
         textSize = 14f
         setPadding(dp(14), dp(6), dp(14), dp(6))
-        background = rounded(0xff203443.toInt(), 24)
+        background = rounded(MAP_CONTROL_COLOR, 24)
         minHeight = dp(44)
         elevation = dp(3).toFloat()
     }
@@ -483,7 +485,7 @@ internal class ForecastMapPanel(
         setImageResource(icon)
         imageTintList = if (icon == R.drawable.ic_rainshine_compass) null else ColorStateList.valueOf(Color.WHITE)
         contentDescription = activity.getString(description)
-        background = rounded(0xff203443.toInt(), 24)
+        background = rounded(MAP_CONTROL_COLOR, 24)
         setPadding(dp(12), dp(12), dp(12), dp(12))
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         elevation = dp(3).toFloat()

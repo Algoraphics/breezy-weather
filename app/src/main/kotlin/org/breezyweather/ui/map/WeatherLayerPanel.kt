@@ -30,6 +30,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.PropertyFactory.rasterFadeDuration
 import org.maplibre.android.style.layers.PropertyFactory.rasterOpacity
+import org.maplibre.android.style.layers.PropertyFactory.rasterResampling
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.RasterSource
@@ -514,7 +515,12 @@ internal class WeatherLayerPanel(
         runCatching {
             val tiles = TileSet("2.2.0", frame.tileUrl).apply {
                 attribution = frame.source
-                setBounds(WeatherLayerCatalog.WEST, WeatherLayerCatalog.SOUTH, WeatherLayerCatalog.EAST, WeatherLayerCatalog.NORTH)
+                if (selected != WeatherOverlay.TEMP) {
+                    setBounds(
+                        WeatherLayerCatalog.WEST, WeatherLayerCatalog.SOUTH,
+                        WeatherLayerCatalog.EAST, WeatherLayerCatalog.NORTH
+                    )
+                }
                 setMinZoom(0f)
                 setMaxZoom(frame.maxZoom)
             }
@@ -522,7 +528,11 @@ internal class WeatherLayerPanel(
             // A tiny nonzero opacity keeps tile loading active. The candidate
             // sits behind the current overlay, so there is no blank transition.
             val layer = RasterLayer(buffer.layerId, buffer.sourceId)
-                .withProperties(rasterOpacity(if (displayed == null) frame.opacity else 0.005f), rasterFadeDuration(0f))
+                .withProperties(
+                    rasterOpacity(if (displayed == null) frame.opacity else 0.005f),
+                    rasterFadeDuration(0f),
+                    rasterResampling("linear")
+                )
             val labelLayer = ready.layers.firstOrNull { it is SymbolLayer }?.id
             val below = displayed?.layerId ?: labelLayer
             if (below != null) ready.addLayerBelow(layer, below) else ready.addLayer(layer)
@@ -580,7 +590,7 @@ internal class WeatherLayerPanel(
             selected == WeatherOverlay.NONE -> ""
             unavailable -> activity.getString(R.string.rainshine_layer_unavailable) +
                 (failureDetail?.let { ": $it" } ?: "")
-            !inCoverage -> activity.getString(R.string.rainshine_layer_coverage)
+            !inCoverage && selected != WeatherOverlay.TEMP -> activity.getString(R.string.rainshine_layer_coverage)
             frame == null && loading -> activity.getString(R.string.rainshine_layer_loading)
             else -> ""
         }
@@ -633,7 +643,7 @@ internal class WeatherLayerPanel(
     }
 
     private fun panelBackground(panel: View): Drawable {
-        val tint = 0xbb000000.toInt()
+        val tint = (MAP_CONTROL_COLOR and 0x00ffffff) or 0xbb000000.toInt()
         return backdropBackground?.invoke(panel, tint, dp(16).toFloat()) ?: rounded(tint, 16)
     }
 

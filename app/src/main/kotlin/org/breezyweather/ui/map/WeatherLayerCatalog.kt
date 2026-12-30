@@ -12,8 +12,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import org.json.JSONArray
-import org.json.JSONTokener
 import org.w3c.dom.Element
 import java.io.StringReader
 import java.time.Duration
@@ -49,13 +47,14 @@ internal data class WeatherServiceLayer(
     val timeDimension: String?,
     val dates: List<String>,
     val legendUrl: String?,
+    val referenceTime: String? = null,
 )
 
 internal object WeatherLayerCatalog {
-    private const val NDFD_ENDPOINT = "https://digital.weather.gov/ndfd/wms"
     private const val NDFD_REGIONAL = "https://digital.weather.gov/ndfd.conus/wms"
-    private const val NDFD_ISSUANCE = "https://digital.weather.gov/scripts/get_issuancetimes.php"
-    private const val NDFD_TEMP_REST = "https://mapservices.weather.noaa.gov/raster/rest/services/NDFD/NDFD_temp/MapServer"
+    private const val GEOMET_WMS = "https://geo.weather.gc.ca/geomet"
+    private const val GEOMET_TEMPERATURE = "GDPS_15km_AirTemp_2m"
+    private const val GEOMET_CREDIT = "https://eccc-msc.github.io/open-data/en/msc-geomet/"
     private const val RADAR_ENDPOINT = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
     private const val HRRR_METADATA = "https://mesonet.agron.iastate.edu/data/gis/images/4326/hrrr/refd_1080.json"
     private const val HOUR = 3_600_000L
@@ -67,12 +66,10 @@ internal object WeatherLayerCatalog {
 
     private val windDisplayLayers = listOf("ndfd.conus.windspd.gridbarbs", "ndfd.conus.windspd.points.metric")
 
-    @Volatile private var ndfdCache: Pair<Long, String>? = null
     @Volatile private var ndfdRegionalCache: Pair<Long, String>? = null
     private val client = OkHttpClient.Builder()
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
-    private val probeClient = client.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
     private val forecastCache = java.util.concurrent.ConcurrentHashMap<WeatherOverlay, Pair<Long, List<WeatherMapFrame>>>()
 
     private fun getText(url: String, transport: OkHttpClient = client, limit: Long = 15_000_000L): String {
@@ -111,86 +108,45 @@ internal object WeatherLayerCatalog {
         }
     }
 
-    private suspend fun loadForecastFrames(overlay: WeatherOverlay, now: Long): List<WeatherMapFrame> {
+    private fun loadForecastFrames(overlay: WeatherOverlay, now: Long): List<WeatherMapFrame> {
         forecastCache[overlay]?.takeIf { now - it.first in 0L..(5 * MINUTE) }?.let { return it.second }
-        val errors = mutableListOf<String>()
-        // NOAA documents the regional and general WMS, plus a JSON listing of
-        // available issuances for a given element and its valid time.
-        // https://digital.weather.gov/staticpages/mapservices.php
-        for (catalogEndpoint in listOf(NDFD_REGIONAL, NDFD_ENDPOINT)) {
-            val series = try {
-                val cache = if (catalogEndpoint == NDFD_REGIONAL) ndfdRegionalCache else ndfdCache
-                val xml = cache?.takeIf { now - it.first in 0L..(5 * MINUTE) }?.second
-                    ?: getText("$catalogEndpoint?REQUEST=GetCapabilities").also {
-                        if (catalogEndpoint == NDFD_REGIONAL) ndfdRegionalCache = now to it else ndfdCache = now to it
-                    }
-                forecastFrameSeries(xml, overlay, now)
+
+        val frames = if (overlay == WeatherOverlay.TEMP) {
+            val catalog = try {
+                getText("${capabilitiesUrl(GEOMET_WMS)}&layer=$GEOMET_TEMPERATURE", limit = 512_000L)
             } catch (e: java.io.IOException) {
-                errors.add("WMS network: ${e.javaClass.simpleName}")
-                continue
+                throw IllegalStateException("GeoMet temperature catalog could not be reached", e)
+            }
+            val candidates = try {
+                geometTemperatureFrames(catalog, now)
             } catch (e: Exception) {
-                errors.add((e.message ?: e.javaClass.simpleName).take(80))
-                continue
+                throw IllegalStateException("GeoMet returned invalid temperature metadata", e)
             }
-            if (series.isEmpty()) {
-                errors.add("WMS has no matching forecast times")
-                continue
+            check(candidates.isNotEmpty()) { "GeoMet has no current temperature forecast times" }
+            val visible = try {
+                verifyFrames(candidates, now, requireVisible = true)
+            } catch (e: java.io.IOException) {
+                throw IllegalStateException("GeoMet temperature tiles could not be reached", e)
             }
-            for (frames in series) {
-                val needsVisibleTile = overlay == WeatherOverlay.WIND || overlay == WeatherOverlay.TEMP
-                for (mapEndpoint in listOf(catalogEndpoint, if (catalogEndpoint == NDFD_REGIONAL) NDFD_ENDPOINT else NDFD_REGIONAL)) {
-                    val candidate = frames.map { it.copy(tileUrl = it.tileUrl.replace(NDFD_ENDPOINT, mapEndpoint)) }
-                    try {
-                        val verified = verifyFrames(candidate, now, needsVisibleTile)
-                        if (verified.isNotEmpty()) {
-                            forecastCache[overlay] = now to verified
-                            return verified
-                        }
-                        errors.add("WMS returned no usable tile")
-                    } catch (e: java.io.IOException) {
-                        errors.add("WMS tile: ${e.javaClass.simpleName}")
-                    }
+            check(visible.isNotEmpty()) { "GeoMet returned no visible temperature tile" }
+            visible
+        } else {
+            val catalog = ndfdRegionalCache?.takeIf { now - it.first in 0L..(5 * MINUTE) }?.second
+                ?: getText("$NDFD_REGIONAL?REQUEST=GetCapabilities").also { ndfdRegionalCache = now to it }
+            val series = forecastFrameSeries(catalog, overlay, now)
+            check(series.isNotEmpty()) { "NOAA regional WMS has no matching forecast times" }
+            series.firstNotNullOfOrNull { candidate ->
+                try {
+                    verifyFrames(candidate, now, requireVisible = overlay == WeatherOverlay.WIND)
+                        .takeIf { it.isNotEmpty() }
+                } catch (_: java.io.IOException) {
+                    null
                 }
-            }
+            } ?: error("NOAA regional WMS returned no usable tile")
         }
 
-        if (overlay == WeatherOverlay.TEMP) {
-            val arcgis = runCatching { verifyFrames(arcgisTemperatureFrames(now), now, requireVisible = true) }
-                .getOrDefault(emptyList())
-            if (arcgis.isNotEmpty()) {
-                forecastCache[overlay] = now to arcgis
-                return arcgis
-            }
-            errors.add("CloudGIS temperature tiles unavailable")
-        }
-
-        // If GetCapabilities failed, validate individual valid times against
-        // NOAA's issuance list instead of guessing them. Their WMS silently
-        // returns the default image when a requested valid time is unavailable.
-        // Keep this fallback small and only request the selected layer.
-        val issued = try {
-            issuanceFrames(overlay, now)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            errors.add("issuance lookup: ${e.javaClass.simpleName}")
-            emptyList()
-        }
-        if (issued.isNotEmpty()) {
-            for (mapEndpoint in listOf(NDFD_ENDPOINT, NDFD_REGIONAL)) {
-                val candidate = issued.map { it.copy(tileUrl = it.tileUrl.replace(NDFD_ENDPOINT, mapEndpoint)) }
-                val verified = runCatching {
-                    verifyFrames(candidate, now, requireVisible = overlay != WeatherOverlay.CLOUDS)
-                }.getOrDefault(emptyList())
-                if (verified.isNotEmpty()) {
-                    forecastCache[overlay] = now to verified
-                    return verified
-                }
-            }
-            errors.add("issued WMS tiles unavailable")
-        } else errors.add("issuance list empty")
-
-        error(errors.distinct().joinToString("; ").take(140).ifBlank { "no forecast data" })
+        forecastCache[overlay] = now to frames
+        return frames
     }
 
     private fun ndfdElement(overlay: WeatherOverlay): String? = when (overlay) {
@@ -203,76 +159,22 @@ internal object WeatherLayerCatalog {
     private fun formatNdfdTime(millis: Long) = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm")
         .withZone(ZoneOffset.UTC).format(Instant.ofEpochMilli(millis))
 
-    private fun issueFromJson(raw: String, validTime: Long): Long? {
-        val root = JSONTokener(raw).nextValue()
-        // The documented response is a JSON list of issuance times. Also
-        // tolerate an object wrapping that list, but never scrape dates out
-        // of free-text error responses or HTML.
-        val array = when (root) {
-            is JSONArray -> root
-            is JSONObject -> listOf("issuanceTimes", "issuancetimes", "issuance_times", "times")
-                .firstNotNullOfOrNull { root.optJSONArray(it) }
-            else -> null
-        } ?: return null
-        return (0 until minOf(array.length(), 500)).mapNotNull { index ->
-            val value = array.opt(index)
-            val time = when (value) {
-                is String -> parseTime(value)
-                is JSONObject -> listOf("issuanceTime", "issuancetime", "issuance_time", "it", "time")
-                    .firstNotNullOfOrNull { parseTime(value.optString(it)) }
-                else -> null
-            }
-            time?.takeIf { it <= validTime && it >= validTime - 8 * 24 * HOUR }
-        }.maxOrNull()
-    }
+    internal fun geometTemperatureFrames(xml: String, now: Long): List<WeatherMapFrame> {
+        val layer = parseCapabilities(xml).firstOrNull {
+            it.name == GEOMET_TEMPERATURE && it.timeDimension == "time"
+        } ?: return emptyList()
 
-    private suspend fun issuanceFrames(overlay: WeatherOverlay, now: Long): List<WeatherMapFrame> = coroutineScope {
-        val element = ndfdElement(overlay) ?: return@coroutineScope emptyList()
-        val hour = Math.floorDiv(now, HOUR) * HOUR
-        val layer = WeatherServiceLayer("ndfd.conus.$element", "", "vtit", emptyList(), null)
-        fun loadAt(validTime: Long): WeatherMapFrame? = runCatching {
-            val valid = formatNdfdTime(validTime)
-            val raw = getText("$NDFD_ISSUANCE?grid=ndfd&elmt=$element&region=conus&vt=${encode(valid)}",
-                probeClient, 512_000L)
-            val issue = issueFromJson(raw, validTime) ?: return@runCatching null
-            val vtit = "${valid}_${formatNdfdTime(issue)}"
-            WeatherMapFrame(validTime, wmsUrl(NDFD_ENDPOINT, layer, vtit), WeatherFrameKind.FORECAST,
-                "NWS forecast", null, "https://digital.weather.gov/", 0.66f, 8f)
-        }.getOrNull()
-
-        // Check a few near-term times first; if the endpoint is not usable,
-        // do not generate a large batch of futile requests.
-        val near = listOf(0, 1, 3).map { h -> async(Dispatchers.IO) { loadAt(hour + h * HOUR) } }
-            .mapNotNull { it.await() }
-        if (near.isEmpty()) return@coroutineScope emptyList()
-        // Coarse fallback timeline (not invented finer-resolution frames).
-        // Three concurrent requests at most, 13 total including the above.
-        val future = mutableListOf<WeatherMapFrame>()
-        for (batch in listOf(6, 12, 18, 24, 36, 48, 72, 96, 120, 144).chunked(3)) {
-            future.addAll(batch.map { h -> async(Dispatchers.IO) { loadAt(hour + h * HOUR) } }
-                .mapNotNull { it.await() })
-        }
-        (near + future).distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
-    }
-
-    private fun arcgisTemperatureFrames(now: Long): List<WeatherMapFrame> {
-        // The first temperature mosaic has forecast validity in footprint layer 3
-        // and renders its images through layer 4. Query the available times
-        // directly, since its layer description may contain stale time extents.
-        val start = now - HOUR
-        val end = now + 24 * HOUR
-        val url = "$NDFD_TEMP_REST/3/query?f=json&where=1%3D1&time=$start,$end" +
-            "&outFields=idp_validtime&returnGeometry=false&returnDistinctValues=true"
-        val rows = JSONObject(getText(url, probeClient, 512_000L)).optJSONArray("features") ?: return emptyList()
-        val times = (0 until rows.length()).mapNotNull { index ->
-            rows.optJSONObject(index)?.optJSONObject("attributes")?.optLong("idp_validtime")?.takeIf { it in start..end }
-        }.distinct().sorted()
-        return times.map { time ->
-            val tile = "$NDFD_TEMP_REST/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857" +
-                "&size=256,256&format=png32&transparent=true&layers=show:4&time=$time&f=image"
-            WeatherMapFrame(time, tile, WeatherFrameKind.FORECAST, "NWS forecast", null,
-                "https://www.weather.gov/gis/ndfd_metadata.html", 0.66f, 8f)
-        }
+        val reference = layer.referenceTime?.let(::parseTime)?.takeIf { it <= now }
+        val modelRun = reference?.let { "&DIM_REFERENCE_TIME=${encode(Instant.ofEpochMilli(it).toString())}" }
+            .orEmpty()
+        return layer.dates.mapNotNull { date ->
+            val time = parseTime(date)?.takeIf { it in (now - 3 * HOUR)..(now + 7 * 24 * HOUR) }
+                ?: return@mapNotNull null
+            val url = wmsUrl(GEOMET_WMS, layer, Instant.ofEpochMilli(time).toString()) +
+                modelRun + "&INTERPOLATION=TRUE"
+            WeatherMapFrame(time, url, WeatherFrameKind.FORECAST, "Environment and Climate Change Canada",
+                null, GEOMET_CREDIT, 0.66f, 7f)
+        }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
     }
 
     /** Collapse observations into 15-minute timeline buckets, retaining their real
@@ -368,7 +270,8 @@ internal object WeatherLayerCatalog {
             var ancestor: Element? = node
             var dimension: String? = null
             var values = emptyList<String>()
-            while (ancestor != null && dimension == null) {
+            var referenceTime: String? = null
+            while (ancestor != null && (dimension == null || referenceTime == null)) {
                 val candidates = ancestor.elements().filter {
                     (it.localName ?: it.nodeName.substringAfter(':')) in listOf("Dimension", "Extent")
                 }
@@ -376,9 +279,17 @@ internal object WeatherLayerCatalog {
                     val id = it.getAttribute("name").lowercase()
                     (id == "vtit" || id == "time") && it.textContent.isNotBlank()
                 }
-                if (time != null) {
+                if (time != null && dimension == null) {
                     dimension = time.getAttribute("name").lowercase()
                     values = expandTimes(time.textContent)
+                }
+                if (referenceTime == null) {
+                    referenceTime = candidates.firstNotNullOfOrNull { candidate ->
+                        candidate.getAttribute("default").takeIf {
+                            candidate.getAttribute("name").equals("reference_time", ignoreCase = true) &&
+                                parseTime(it) != null
+                        }
+                    }
                 }
                 ancestor = ancestor.parentNode as? Element
             }
@@ -387,7 +298,7 @@ internal object WeatherLayerCatalog {
                     it.getAttributeNS("http://www.w3.org/1999/xlink", "href")
                         .ifBlank { it.getAttribute("href") }
                 }?.takeIf { safeLegendLink(it) }
-            WeatherServiceLayer(name, title, dimension, values, legend)
+            WeatherServiceLayer(name, title, dimension, values, legend, referenceTime)
         }
     }
 
@@ -475,7 +386,7 @@ internal object WeatherLayerCatalog {
         // The MapLibre native raster source replaces the bounding-box token per tile.
         val time = if (validTime != null && layer.timeDimension != null)
             "&${layer.timeDimension.uppercase()}=${encode(validTime)}" else ""
-        val season = if (endpoint == NDFD_ENDPOINT || endpoint == NDFD_REGIONAL) "&SEASON=0" else ""
+        val season = if (endpoint == NDFD_REGIONAL) "&SEASON=0" else ""
         return "$endpoint?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${encode(layer.name)}" +
             "&STYLES=&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=TRUE" +
             "&BBOX={bbox-epsg-3857}$season$time"
@@ -541,8 +452,11 @@ internal object WeatherLayerCatalog {
                 if (millis < now - 3 * HOUR || millis > now + 7 * 24 * HOUR) return@frames null
                 // NDFD's VTIT requires UTC minutes without the trailing Z.
                 val valid = if (layer.timeDimension == "vtit") formatNdfdTime(millis) else date
-                WeatherMapFrame(millis, wmsUrl(NDFD_ENDPOINT, layer, valid), WeatherFrameKind.FORECAST,
-                    "NWS forecast", layer.legendUrl, "https://digital.weather.gov/", 0.66f, 8f)
+                // Cloud grids are already coarse at street-map zooms. Overscale
+                // the regional tiles so the map can interpolate between samples.
+                val tileZoom = if (overlay == WeatherOverlay.CLOUDS) 6f else 8f
+                WeatherMapFrame(millis, wmsUrl(NDFD_REGIONAL, layer, valid), WeatherFrameKind.FORECAST,
+                    "NWS forecast", layer.legendUrl, "https://digital.weather.gov/", 0.66f, tileZoom)
             }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }.takeIf { it.isNotEmpty() }
         }
     }
