@@ -67,7 +67,11 @@ class HourlyTemperatureAdapter(
     private var mLowestTemperature: Float? = null
 
     inner class ViewHolder(itemView: View) : AbsHourlyTrendAdapter.ViewHolder(itemView) {
-        private val mPolylineAndHistogramView = PolylineAndHistogramView(itemView.context, hasTopPolylineLabel = combinedOverview)
+        private val mPolylineAndHistogramView = PolylineAndHistogramView(
+            itemView.context,
+            hasTopPolylineLabel = combinedOverview,
+            tightOverviewSpacing = combinedOverview
+        )
 
         init {
             hourlyItem.chartItemView = mPolylineAndHistogramView

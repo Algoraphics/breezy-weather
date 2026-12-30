@@ -276,8 +276,15 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                 val sustained = average?.wind?.speed ?: daily.fullDayWind?.speed
                 val gust = daily.peakReportedGust(weather.hourlyForecast, location.timeZone)
                     ?.takeIf { sustained != null && it > sustained }
-                widgetItemView.setForecastOverview(amount, chance, speed, arrow,
-                    gust?.formatValue(context), gust?.let { Wind(gusts = it).getGustsColor(context) } ?: Color.TRANSPARENT)
+                widgetItemView.setForecastOverview(
+                    amount,
+                    chance,
+                    speed,
+                    arrow,
+                    gust?.formatValue(context),
+                    gust?.let { Wind(gusts = it).getGustsColor(context) } ?: Color.TRANSPARENT,
+                    chancePercent = p?.inPercent?.toFloat()
+                )
             }
         }
         return drawableView

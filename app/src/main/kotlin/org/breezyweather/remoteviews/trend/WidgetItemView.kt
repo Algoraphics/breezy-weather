@@ -64,7 +64,7 @@ class WidgetItemView @JvmOverloads constructor(
 
     init {
         setWillNotDraw(false)
-        trendItemView = PolylineAndHistogramView(getContext(), hasTopPolylineLabel = true)
+        trendItemView = PolylineAndHistogramView(context, hasTopPolylineLabel = true, tightOverviewSpacing = true)
         addView(trendItemView)
         mTitleTextPaint = Paint().apply {
             isAntiAlias = true
@@ -206,9 +206,16 @@ class WidgetItemView @JvmOverloads constructor(
         }
     }
 
-    fun setForecastOverview(amount: String, chance: String, speed: String, arrow: Drawable?,
-        gust: String? = null, gustColor: Int = Color.TRANSPARENT) {
-        overviewRows.set(amount, chance, speed, arrow, gust, gustColor)
+    fun setForecastOverview(
+        amount: String,
+        chance: String,
+        speed: String,
+        arrow: Drawable?,
+        gust: String? = null,
+        gustColor: Int = Color.TRANSPARENT,
+        chancePercent: Float? = null,
+    ) {
+        overviewRows.set(amount, chance, speed, arrow, gust, gustColor, chancePercent)
     }
 
     companion object {

@@ -223,7 +223,8 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                 val amount = hourly.precipitation?.total?.formatMeasure(
                     context, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
                 ) ?: "—"
-                val chance = hourly.precipitationProbability?.total?.formatPercent(context, UnitWidth.NARROW) ?: "—"
+                val probability = hourly.precipitationProbability?.total
+                val chance = probability?.formatPercent(context, UnitWidth.NARROW) ?: "—"
                 val wind = hourly.wind
                 val speed = wind?.speed?.formatMeasure(
                     context, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
@@ -236,8 +237,15 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                 }
                 val sustained = wind?.speed
                 val gust = wind?.gusts?.takeIf { sustained != null && it > sustained }
-                widgetItemView.setForecastOverview(amount, chance, speed, arrow,
-                    gust?.formatValue(context), wind?.getGustsColor(context) ?: Color.TRANSPARENT)
+                widgetItemView.setForecastOverview(
+                    amount,
+                    chance,
+                    speed,
+                    arrow,
+                    gust?.formatValue(context),
+                    wind?.getGustsColor(context) ?: Color.TRANSPARENT,
+                    chancePercent = probability?.inPercent?.toFloat()
+                )
             }
         }
         return drawableView

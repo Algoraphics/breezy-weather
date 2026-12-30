@@ -6,6 +6,7 @@ package org.breezyweather.ui.common.widgets.trend.item
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Path
 import android.graphics.RectF
 import androidx.core.graphics.ColorUtils
 import android.graphics.Paint
@@ -27,6 +28,16 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
     private var enabled = false
     private var amount = ""
     private var chance = ""
+    private var rainDropCount = 0
+    private val raindrop by lazy {
+        Path().apply {
+            moveTo(0.5f, 0f)
+            cubicTo(0.36f, 0.24f, 0f, 0.53f, 0f, 0.68f)
+            cubicTo(0f, 1.11f, 1f, 1.11f, 1f, 0.68f)
+            cubicTo(1f, 0.53f, 0.64f, 0.24f, 0.5f, 0f)
+            close()
+        }
+    }
     private var speed = ""
     private var gust: String? = null
     private var gustColor = Color.TRANSPARENT
@@ -77,10 +88,26 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         }
     }
 
-    fun set(amount: String, chance: String, speed: String, arrow: Drawable?, gust: String?, gustColor: Int) {
+    fun set(
+        amount: String,
+        chance: String,
+        speed: String,
+        arrow: Drawable?,
+        gust: String?,
+        gustColor: Int,
+        chancePercent: Float? = null,
+    ) {
         enabled = true
         this.amount = amount
         this.chance = chance
+        rainDropCount = when {
+            chancePercent == null -> 0
+            chancePercent >= 75f -> 4
+            chancePercent >= 50f -> 3
+            chancePercent >= 25f -> 2
+            chancePercent > 1f -> 1
+            else -> 0
+        }
         this.speed = speed
         this.gust = gust
         this.gustColor = gustColor
@@ -116,7 +143,7 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         if (!enabled) return
         paint.color = color
         drawText(canvas, amount, width, amountBaseline)
-        drawText(canvas, chance, width, chanceBaseline)
+        drawChance(canvas, width)
         arrow?.let {
             val save = canvas.save()
             canvas.translate((width - arrowSize) / 2f, arrowTop)
@@ -125,6 +152,56 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         }
         drawText(canvas, speed, width, windBaseline)
         drawGust(canvas, width)
+    }
+
+    private fun drawChance(canvas: Canvas, width: Int) {
+        if (rainDropCount == 0) {
+            drawText(canvas, chance, width, chanceBaseline)
+            return
+        }
+        val dropWidth = context.dpToPx(4.5f)
+        val dropHeight = context.dpToPx(5.5f)
+        val clusterWidth = if (rainDropCount == 1) dropWidth else 2 * dropWidth + gap
+        val available = width - context.dpToPx(4f) - clusterWidth - gap
+        if (available <= 0f) {
+            drawText(canvas, chance, width, chanceBaseline)
+            return
+        }
+        val textWidth = paint.measureText(chance)
+        val fittedWidth = minOf(textWidth, available)
+        val left = (width - clusterWidth - gap - fittedWidth) / 2f
+        val metrics = paint.fontMetrics
+        val centerY = chanceBaseline + (metrics.top + metrics.bottom) / 2f
+        val centerX = left + clusterWidth / 2f
+        if (rainDropCount <= 2) {
+            drawRainDropRow(canvas, centerX, centerY - dropHeight / 2f, rainDropCount, dropWidth, dropHeight)
+        } else {
+            val rowGap = context.dpToPx(1f)
+            drawRainDropRow(canvas, centerX, centerY - dropHeight - rowGap / 2f, rainDropCount - 2, dropWidth, dropHeight)
+            drawRainDropRow(canvas, centerX, centerY + rowGap / 2f, 2, dropWidth, dropHeight)
+        }
+        paint.textScaleX = if (textWidth > available) available / textWidth else 1f
+        canvas.drawText(chance, left + clusterWidth + gap + fittedWidth / 2f, chanceBaseline, paint)
+        paint.textScaleX = 1f
+    }
+
+    private fun drawRainDropRow(
+        canvas: Canvas,
+        centerX: Float,
+        top: Float,
+        count: Int,
+        dropWidth: Float,
+        dropHeight: Float,
+    ) {
+        val step = dropWidth + gap
+        val start = centerX - (dropWidth + (count - 1) * step) / 2f
+        repeat(count) { index ->
+            val save = canvas.save()
+            canvas.translate(start + index * step, top)
+            canvas.scale(dropWidth, dropHeight)
+            canvas.drawPath(raindrop, paint)
+            canvas.restoreToCount(save)
+        }
     }
 
     private fun drawGust(canvas: Canvas, width: Int) {
