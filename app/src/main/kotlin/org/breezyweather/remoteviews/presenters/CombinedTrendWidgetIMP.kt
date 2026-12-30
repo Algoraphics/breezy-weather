@@ -53,8 +53,8 @@ object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         val daily = DailyTrendWidgetIMP.createForecastRow(context, location, color, width) ?: return views
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(hourly, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(daily, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(hourly, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         renderTrendWidget(views, content, width, color, cardAlpha)
         views.setOnClickPendingIntent(
