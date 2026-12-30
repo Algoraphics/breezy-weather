@@ -94,6 +94,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -103,6 +105,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.RecyclerView
 import breezyweather.domain.location.model.Location
 import com.google.accompanist.permissions.PermissionStatus
@@ -217,6 +220,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         ensureResourceProvider()
 
         val validLocationListState = viewModel.validLocationList.collectAsState()
+        val recentLocations by viewModel.recentLocations.collectAsState()
         var query by remember { mutableStateOf("") }
         val remoteResults by inlineSearch.listResource.collectAsState()
         val resolving by inlineSearch.isLoading.collectAsState()
@@ -420,7 +424,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                             }
                         }
                     }
-                } else if (validLocationListState.value.isNotEmpty()) {
+                } else if (validLocationListState.value.isNotEmpty() || recentLocations.isNotEmpty()) {
                 Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     if (locationLoadingState.value) {
                         LinearProgressIndicator(
@@ -594,7 +598,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                 itemTouchHelper.startDrag(holder)
             }
         recyclerView = RecyclerView(requireContext())
-        recyclerView.adapter = adapter
+        recyclerView.adapter = ConcatAdapter(adapter, RecentlyViewedAdapter())
         recyclerView.layoutManager = LinearLayoutManager(
             requireActivity(),
             RecyclerView.VERTICAL,
@@ -643,6 +647,69 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                 viewModel.currentLocation.collect {
                     // New value received
                     adapter.update(viewModel.validLocationList.value, it?.location?.formattedId)
+                }
+            }
+        }
+    }
+
+    private inner class RecentlyViewedAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount(): Int = 1
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val view = ComposeView(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                setContent {
+                    BreezyWeatherTheme { RecentlyViewedSection() }
+                }
+            }
+            return object : RecyclerView.ViewHolder(view) {}
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
+    }
+
+    @Composable
+    private fun RecentlyViewedSection() {
+        val locations by viewModel.recentLocations.collectAsState()
+        if (locations.isEmpty()) return
+        val context = requireContext()
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                stringResource(R.string.rainshine_recently_viewed),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).semantics { heading() },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleSmall
+            )
+            locations.forEach { location ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            viewModel.openRecentLocation(context, location)
+                            if (this@ManagementFragment is PushedManagementFragment) {
+                                (requireActivity() as MainActivity).setManagementFragmentVisibility(false)
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        location.getPlace(context, showCurrentPositionInPriority = true),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val region = if (location.isCurrentPosition) "" else location.administrationLevels()
+                    if (region.isNotEmpty()) {
+                        Text(
+                            region,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

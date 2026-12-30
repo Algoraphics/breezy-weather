@@ -614,14 +614,25 @@ class OpenMeteoService @Inject constructor(
             mGeocodingApi.getLocations(spec.name, count = count, language = language, countryCode = spec.countryCode)
                 .map(::validSearchResults)
 
+        fun retrySpelling(
+            candidates: List<OpenMeteoLocationResult>,
+        ): Observable<List<OpenMeteoLocationResult>> {
+            if (hasCityMatch(query, candidates)) return Observable.just(candidates)
+            return Observable.fromIterable(spellingLookups(query))
+                .concatMap { spec -> lookup(spec, 20).onErrorReturnItem(emptyList()) }
+                .filter { hasCityMatch(query, it) }
+                .first(emptyList()).toObservable()
+                .map { rankLocationResults(query, candidates + it) }
+        }
+
         val worldwide = lookup(GeocodingLookup(query))
         if (locationWords(query).size <= 1) {
             // Keep US matches in the candidate pool without placing tiny US places ahead
             // of much more likely large international cities with the same name.
             val us = lookup(GeocodingLookup(query, "US"), 40).onErrorReturnItem(emptyList())
             return Observable.zip(worldwide, us) { global, local ->
-                rankLocationResults(query, global + local).map(::convertLocation)
-            }
+                rankLocationResults(query, global + local)
+            }.flatMap(::retrySpelling).map { it.map(::convertLocation) }
         }
 
         val qualified = qualifiedLookup(query)
@@ -635,7 +646,7 @@ class OpenMeteoService @Inject constructor(
                 .flatMap { spec -> lookup(spec, 100).onErrorReturnItem(emptyList()) }
                 .toList().toObservable()
                 .map { lists -> rankLocationResults(query, lists.flatten()) }
-        }.map { ranked -> ranked.map(::convertLocation) }
+        }.flatMap(::retrySpelling).map { ranked -> ranked.map(::convertLocation) }
     }
 
     private fun validSearchResults(response: OpenMeteoLocationResults): List<OpenMeteoLocationResult> =

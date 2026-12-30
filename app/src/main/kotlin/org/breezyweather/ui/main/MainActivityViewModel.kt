@@ -100,6 +100,8 @@ class MainActivityViewModel @Inject constructor(
     val currentLocation = _currentLocation.asStateFlow()
     private val _validLocationList = MutableStateFlow<List<Location>>(emptyList())
     val validLocationList = _validLocationList.asStateFlow()
+    private val recentlyViewed = RecentLocations(application)
+    val recentLocations = recentlyViewed.locations
 
     private val _dialogChooseDebugLocationOpen = MutableStateFlow(false)
     val dialogChooseDebugLocationOpen = _dialogChooseDebugLocationOpen.asStateFlow()
@@ -156,6 +158,7 @@ class MainActivityViewModel @Inject constructor(
 
             _currentLocation.value = current?.let { DayNightLocation(location = it) }
             _validLocationList.value = validList
+            current?.let(recentlyViewed::record)
             postUpdate(validList)
 
             _loading.value = false
@@ -324,6 +327,7 @@ class MainActivityViewModel @Inject constructor(
             DayNightLocation(location = it)
         }
         savedStateHandle[KEY_FORMATTED_ID] = location?.formattedId
+        location?.let(recentlyViewed::record)
 
         checkToUpdateCurrentLocation()
     }
@@ -509,6 +513,14 @@ class MainActivityViewModel @Inject constructor(
         }
     }
 
+    fun openRecentLocation(context: Context, location: Location) {
+        if (location.isCurrentPosition) {
+            jumpToCurrentLocation(context)
+        } else {
+            previewSearchLocation(location.applyPreferredForecastSource(context, sourceManager))
+        }
+    }
+
     /** Opening a search result is navigation, not saving a favorite. */
     fun previewSearchLocation(location: Location) {
         val existing = savedSearchMatch(location)
@@ -538,6 +550,7 @@ class MainActivityViewModel @Inject constructor(
         previewLocation = location
         PreviewForecastStore.current = location
         _currentLocation.value = DayNightLocation(location = location)
+        recentlyViewed.record(location)
         _indicator.value = Indicator(total = validLocationList.value.size, index = -1)
     }
 

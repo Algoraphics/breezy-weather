@@ -28,6 +28,7 @@ import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.utils.helpers.SnackbarHelper
 import org.breezyweather.ui.common.widgets.slidingItem.SlidingItemTouchCallback
 import org.breezyweather.ui.main.MainActivityViewModel
+import org.breezyweather.ui.main.adapters.location.LocationAdapter
 
 class LocationItemTouchCallback(
     private val mActivity: BreezyActivity,
@@ -74,6 +75,7 @@ class LocationItemTouchCallback(
         viewHolder: RecyclerView.ViewHolder,
         target: RecyclerView.ViewHolder,
     ): Boolean {
+        if (target.bindingAdapter !is LocationAdapter) return false
         if (mViewModel.loading.value) {
             SnackbarHelper.showSnackbar(mActivity.getString(R.string.message_please_wait_refresh))
             return false
@@ -87,10 +89,11 @@ class LocationItemTouchCallback(
     override fun getMovementFlags(
         recyclerView: RecyclerView,
         viewHolder: RecyclerView.ViewHolder,
-    ): Int = makeMovementFlags(
-        ItemTouchHelper.UP or ItemTouchHelper.DOWN,
-        ItemTouchHelper.END
-    )
+    ): Int = if (viewHolder.bindingAdapter is LocationAdapter) {
+        makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN, ItemTouchHelper.END)
+    } else {
+        0
+    }
 
     override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
         val position = viewHolder.bindingAdapterPosition
