@@ -61,15 +61,18 @@ class SettingsManager private constructor(
         const val DEFAULT_CARD_DISPLAY = "nowcast" +
             "&daily_forecast" +
             "&hourly_forecast" +
-            "&air_quality" +
-            "&pollen" +
-            "&humidity" +
-            "&uv" +
-            "&pressure" +
             "&sun" +
             "&moon" +
+            "&air_quality" +
+            "&humidity" +
+            "&pressure" +
             "&wind" +
-            "&precipitation"
+            "&precipitation" +
+            "&pollen" +
+            "&uv"
+
+        private const val PREVIOUS_DEFAULT_CARD_DISPLAY =
+            "nowcast&daily_forecast&hourly_forecast&air_quality&pollen&humidity&uv&pressure&sun&moon&wind&precipitation"
         const val DEFAULT_DAILY_TREND_DISPLAY = "temperature" +
             "&wind" +
             "&precipitation" +
@@ -283,11 +286,16 @@ class SettingsManager private constructor(
         }
         get() {
             val current = config.getString("rainshine_card_display_v2", null)
-            if (current != null) return CardDisplay.toCardDisplayList(current).toMutableList()
             val previousRainshine = config.getString("rainshine_card_display", null)
-            val previous = CardDisplay.toCardDisplayList(
-                previousRainshine ?: config.getString("card_display", DEFAULT_CARD_DISPLAY)
-            )
+            val saved = current ?: previousRainshine ?: config.getString("card_display", null)
+            if (saved == null) return CardDisplay.toCardDisplayList(DEFAULT_CARD_DISPLAY)
+            if (saved == PREVIOUS_DEFAULT_CARD_DISPLAY) {
+                config.edit().putString("rainshine_card_display_v2", DEFAULT_CARD_DISPLAY).apply()
+                return CardDisplay.toCardDisplayList(DEFAULT_CARD_DISPLAY)
+            }
+            if (current != null) return CardDisplay.toCardDisplayList(current).toMutableList()
+
+            val previous = CardDisplay.toCardDisplayList(saved)
             // One-time restoration of wind and precipitation detail entry points at the bottom.
             // After this, ordinary card settings can still hide or reorder either.
             val restored = previous.filterNot {
