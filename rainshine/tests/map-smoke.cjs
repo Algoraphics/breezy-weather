@@ -94,3 +94,15 @@ assert.equal(manifest.includes('ACCESS_BACKGROUND_LOCATION'),false);
 assert.equal(topoStyle.sources.topo.type,'raster');
 assert.match(topoStyle.sources.topo.tiles[0],/USGSTopo/);
 console.log('Native map source wiring checks passed (not device rendering)');
+
+const mainVm = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/main/MainActivityViewModel.kt','utf8');
+const management = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/main/fragments/ManagementFragment.kt','utf8');
+const refresh = fs.readFileSync('app/src/main/kotlin/org/breezyweather/sources/RefreshHelper.kt','utf8');
+const toolbar = fs.readFileSync('app/src/main/res/menu/activity_main.xml','utf8');
+assert.match(management,/LaunchedEffect\(chosenResult\)[\s\S]*?viewModel\.previewSearchLocation\(location\)/);
+assert.match(mainVm,/fun previewSearchLocation\(location: Location\)[\s\S]*?showPreview\(location\)/);
+assert.match(mainVm,/fun requestPreviewWeather[\s\S]*?persist = false/);
+assert.match(refresh,/if \(persist\) \{\s*locationRepository\.insertParameters[\s\S]*?weatherRepository\.insert/);
+assert.match(mainVm,/fun toggleCurrentFavorite[\s\S]*?locationRepository\.appendFavorite/);
+assert.match(toolbar,/action_rainshine_favorite/);
+console.log('Search/favorite source wiring passed (not device interaction)');

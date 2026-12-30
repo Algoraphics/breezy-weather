@@ -184,6 +184,75 @@ class LocationRepository(
         }
     }
 
+    /** Insert one newly favorited location without rewriting or deleting other favorites. */
+    suspend fun appendFavorite(location: Location): Boolean {
+        return try {
+            handler.await(inTransaction = true) {
+                if (locationsQueries.getLocationById(location.formattedId, LocationMapper::mapLocation).executeAsOneOrNull() != null) {
+                    return@await true
+                }
+                val nextOrder = locationsQueries.nextListOrder().executeAsOne() ?: 1L
+                locationsQueries.insert( // Will do a replace if formattedId already exists
+                    formattedId = location.formattedId,
+                    listOrder = nextOrder,
+                    cityId = location.cityId,
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    timezone = location.timeZone,
+                    customName = location.customName,
+                    country = location.country,
+                    countryCode = location.countryCode,
+                    admin1 = location.admin1,
+                    admin1Code = location.admin1Code,
+                    admin2 = location.admin2,
+                    admin2Code = location.admin2Code,
+                    admin3 = location.admin3,
+                    admin3Code = location.admin3Code,
+                    admin4 = location.admin4,
+                    admin4Code = location.admin4Code,
+                    city = location.city,
+                    district = location.district,
+                    weatherSource = location.forecastSource,
+                    currentSource = location.currentSource,
+                    airQualitySource = location.airQualitySource,
+                    pollenSource = location.pollenSource,
+                    minutelySource = location.minutelySource,
+                    alertSource = location.alertSource,
+                    normalsSource = location.normalsSource,
+                    reverseGeocodingSource = location.reverseGeocodingSource,
+                    currentPosition = location.isCurrentPosition,
+                    needsGeocodeRefresh = location.needsGeocodeRefresh,
+                    backgroundWeatherKind = null, // TODO: Deprecated
+                    backgroundDayNightType = null // TODO: Deprecated
+                )
+
+                // 3. Update location parameters
+                // 3a. Delete no longer existing parameters
+                location_parametersQueries.deleteAllNonMatchingParameters(
+                    location.formattedId,
+                    location.parameters.map { it.key }
+                )
+
+                // 3b. Insert/replace parameters
+                location.parameters.forEach { source ->
+                    source.value.forEach {
+                        // Will do a replace if formattedId/parameter already exists
+                        location_parametersQueries.insert(
+                            location.formattedId,
+                            source.key,
+                            it.key,
+                            it.value
+                        )
+                    }
+                }
+                true
+            }
+        } catch (e: Exception) {
+            Log.e("BreezyWeather", e.toString())
+            false
+        }
+    }
+
     suspend fun insertParameters(locationFormattedId: String, locationParameters: Map<String, Map<String, String>>) {
         handler.await(inTransaction = true) {
             // 3a. Delete no longer existing parameters

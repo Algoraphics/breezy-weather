@@ -31,6 +31,10 @@ import com.google.maps.android.SphericalUtil
 import com.google.maps.android.model.LatLng
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -66,6 +70,7 @@ import org.breezyweather.sources.nws.NwsServiceStub
 import org.breezyweather.ui.main.utils.RefreshErrorType
 import org.breezyweather.ui.main.utils.StatementManager
 import java.util.Date
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 
@@ -122,9 +127,20 @@ class MainActivityViewModel @Inject constructor(
     private val _initCompleted = MutableStateFlow(false)
     val initCompleted = _initCompleted.asStateFlow()
     private var updating = false
+    // A search result is an in-memory forecast until the user stars it.
+    @Volatile private var previewLocation: Location? = null
+    private val previewGeneration = AtomicLong(0)
+    private var previewRequest: Job? = null
+    private var lastPreviewRefresh = 0L
+    private val locationWrites = Mutex()
+    private val _favoriteUpdating = MutableStateFlow(false)
+    val favoriteUpdating = _favoriteUpdating.asStateFlow()
 
     // life cycle.
     fun init(formattedId: String? = null) {
+        // Settings updates should not turn an open unsaved search result into a saved location.
+        if (previewLocation?.formattedId?.let { it == formattedId } == true) return
+        leavePreview()
         onCleared()
 
         // init live data.
@@ -133,18 +149,16 @@ class MainActivityViewModel @Inject constructor(
             val validList = initLocations()
 
             val id = formattedId ?: validList.getOrNull(0)?.formattedId
-            val current = validList.firstOrNull { item -> item.formattedId == id }
+            val current = validList.firstOrNull { item -> item.formattedId == id } ?: validList.firstOrNull()
 
-            current?.let {
-                _currentLocation.value = DayNightLocation(location = it)
-            }
+            _currentLocation.value = current?.let { DayNightLocation(location = it) }
             _validLocationList.value = validList
             postUpdate(validList)
 
             _loading.value = false
             _indicator.value = Indicator(
                 total = validList.size,
-                index = validList.indexOfFirst { it.formattedId == id }
+                index = validList.indexOfFirst { it.formattedId == current?.formattedId }
             )
 
             locationPermissionsRequest.value = null
@@ -189,6 +203,12 @@ class MainActivityViewModel @Inject constructor(
     }
 
     private fun updateInnerData(newValid: List<Location>) {
+        if (previewLocation != null) {
+            // Background refreshes and edits to other saved locations must not steal focus.
+            _validLocationList.value = newValid
+            _indicator.value = Indicator(total = newValid.size, index = -1)
+            return
+        }
         // get valid locations and current index.
         var index: Int? = null
         if (newValid.size != validLocationList.value.size) {
@@ -299,6 +319,12 @@ class MainActivityViewModel @Inject constructor(
         location: Location,
         errors: List<RefreshError> = emptyList(),
     ) {
+        if (previewLocation != null) {
+            // A late saved-location request may finish after a search preview was opened.
+            if (validLocationList.value.any { it.formattedId == location.formattedId }) updateInnerData(location)
+            updating = false
+            return
+        }
         snackbarError.postValue(errors)
 
         updateInnerData(location)
@@ -308,6 +334,10 @@ class MainActivityViewModel @Inject constructor(
     }
 
     private fun checkToUpdateCurrentLocation() {
+        if (previewLocation != null) {
+            if (!currentLocationIsValid()) requestPreviewWeather(triggeredByUser = false)
+            return
+        }
         // is not loading
         if (!updating) {
             // if already valid, just return.
@@ -352,6 +382,10 @@ class MainActivityViewModel @Inject constructor(
         triggeredByUser: Boolean,
         checkPermissions: Boolean,
     ) {
+        if (previewLocation != null) {
+            requestPreviewWeather(triggeredByUser)
+            return
+        }
         if (updating) return
         val locationToCheck = currentLocation.value?.location
         if (locationToCheck == null) {
@@ -452,9 +486,12 @@ class MainActivityViewModel @Inject constructor(
         // Only updates are coming here (no location added or deleted)
         // If we don't find the formattedId in the current list, it means main source was changed
         // for currently focused location
-        val oldLocation = validLocationList.value.firstOrNull {
-            it.formattedId == location.formattedId
-        } ?: currentLocation.value?.location
+        val saved = validLocationList.value.firstOrNull { it.formattedId == location.formattedId }
+        if (previewLocation != null) {
+            saved?.let { updateInnerData(location, it) }
+            return
+        }
+        val oldLocation = saved ?: currentLocation.value?.location
 
         if (currentLocation.value?.location?.formattedId == (oldLocation?.formattedId ?: location.formattedId)) {
             cancelRequest()
@@ -464,27 +501,160 @@ class MainActivityViewModel @Inject constructor(
 
     // set location.
     fun setLocation(formattedId: String) {
-        val oldFormattedId = currentLocation.value?.location?.formattedId ?: ""
-        if (formattedId != oldFormattedId) {
+        val locationList = validLocationList.value
+        val index = locationList.indexOfFirst { it.formattedId == formattedId }
+        if (index < 0) return
+        if (previewLocation != null || formattedId != currentLocation.value?.location?.formattedId) {
+            leavePreview()
             cancelRequest()
+            setCurrentLocation(locationList[index])
+            _indicator.value = Indicator(total = locationList.size, index = index)
+        }
+    }
 
-            validLocationList.value.let { locationList ->
-                val index = locationList.indexOfFirst { it.formattedId == formattedId }
+    /** Opening a search result is navigation, not saving a favorite. */
+    fun previewSearchLocation(location: Location) {
+        val existing = savedSearchMatch(location)
+        if (existing != null) {
+            setLocation(existing.formattedId)
+            return
+        }
+        if (!location.isUsable) return
+        leavePreview()
+        cancelRequest()
+        showPreview(location)
+        lastPreviewRefresh = 0L
+        requestPreviewWeather(triggeredByUser = false)
+    }
 
-                if (index >= 0) {
-                    setCurrentLocation(locationList[index])
+    private fun savedSearchMatch(location: Location): Location? =
+        validLocationList.value.firstOrNull {
+            !it.isCurrentPosition && it.isUsable &&
+                kotlin.math.abs(it.latitude - location.latitude) < 0.00001 &&
+                kotlin.math.abs(it.longitude - location.longitude) < 0.00001
+        }
 
-                    _indicator.value = Indicator(
-                        total = locationList.size,
-                        index = index
-                    )
+    private fun showPreview(location: Location) {
+        previewLocation = location
+        PreviewForecastStore.current = location
+        _currentLocation.value = DayNightLocation(location = location)
+        _indicator.value = Indicator(total = validLocationList.value.size, index = -1)
+    }
+
+    private fun cancelPreviewRequest() {
+        previewGeneration.incrementAndGet()
+        previewRequest?.cancel()
+        previewRequest = null
+        _loading.value = false
+    }
+
+    private fun leavePreview() {
+        if (previewLocation == null) return
+        cancelPreviewRequest()
+        previewLocation = null
+        PreviewForecastStore.current = null
+    }
+
+    private fun requestPreviewWeather(triggeredByUser: Boolean) {
+        val requested = previewLocation ?: return
+        if (previewRequest?.isActive == true || _favoriteUpdating.value) return
+        val now = Date().time
+        if (triggeredByUser && now - lastPreviewRefresh < DELAY_BEFORE_NEXT_MANUAL_REFRESH) {
+            _loading.value = false
+            SnackbarHelper.showSnackbar(getApplication<Application>().getString(R.string.weather_message_too_frequent_refreshes))
+            return
+        }
+        lastPreviewRefresh = now
+        val generation = previewGeneration.incrementAndGet()
+        _loading.value = true
+        previewRequest = viewModelScope.launchIO {
+            getWeather(getApplication(), requested, object : WeatherRequestCallback {
+                override fun onCompleted(location: Location, errors: List<RefreshError>) {
+                    viewModelScope.launch {
+                        if (previewGeneration.get() != generation || previewLocation == null) return@launch
+                        showPreview(location)
+                        _loading.value = false
+                        snackbarError.postValue(errors)
+                    }
                 }
+            }, persist = false)
+        }
+    }
+
+    fun isFavorite(location: Location?): Boolean =
+        location != null && validLocationList.value.any { it.formattedId == location.formattedId }
+
+    /** Only the star writes an unsaved search result to the Favorites database. */
+    fun toggleCurrentFavorite() {
+        val location = currentLocation.value?.location ?: return
+        if (!location.isUsable || location.isCurrentPosition || _favoriteUpdating.value) return
+        val removing = isFavorite(location)
+        _favoriteUpdating.value = true
+        if (!removing) cancelPreviewRequest()
+        viewModelScope.launch {
+            var success = false
+            try {
+                locationWrites.withLock {
+                    success = withContext(Dispatchers.IO) {
+                        if (removing) {
+                            locationRepository.delete(location.formattedId)
+                            locationRepository.getLocation(location.formattedId, withParameters = false) == null
+                        } else {
+                            val added = locationRepository.appendFavorite(location)
+                            if (added && location.weather != null) {
+                                runCatching { weatherRepository.insert(location, location.weather!!) }
+                            }
+                            added
+                        }
+                    }
+                    if (success) {
+                        val stillCurrent = currentLocation.value?.location?.formattedId == location.formattedId
+                        val updated = if (removing) validLocationList.value.filterNot { it.formattedId == location.formattedId }
+                        else validLocationList.value.filterNot { it.formattedId == location.formattedId } + location
+                        _validLocationList.value = updated
+                        if (stillCurrent) {
+                            if (removing) {
+                                // The current forecast stays visible, but is no longer persisted.
+                                cancelRequest()
+                                showPreview(currentLocation.value?.location?.takeIf { it.formattedId == location.formattedId } ?: location)
+                                if (savedStateHandle.get<String>(KEY_FORMATTED_ID) == location.formattedId) {
+                                    savedStateHandle[KEY_FORMATTED_ID] = updated.firstOrNull()?.formattedId
+                                }
+                            } else {
+                                leavePreview()
+                                cancelRequest()
+                                _currentLocation.value = DayNightLocation(location = location)
+                                savedStateHandle[KEY_FORMATTED_ID] = location.formattedId
+                                _indicator.value = Indicator(total = updated.size,
+                                    index = updated.indexOfFirst { it.formattedId == location.formattedId })
+                            }
+                        } else {
+                            _indicator.value = Indicator(total = updated.size,
+                                index = updated.indexOfFirst { it.formattedId == currentLocation.value?.location?.formattedId })
+                        }
+                        postUpdate(updated, emptyArray())
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                success = false
+            } finally {
+                _favoriteUpdating.value = false
             }
+            if (!success) {
+                SnackbarHelper.showSnackbar(getApplication<Application>().getString(R.string.rainshine_favorite_failed))
+            }
+            // An unfinished preview whose request was cancelled on starring must now load normally
+            // if persisted, or resume its ephemeral request if the save failed.
+            checkToUpdateCurrentLocation()
         }
     }
 
     // return true if current location changed.
     fun offsetLocation(offset: Int): Boolean {
+        if (validLocationList.value.isEmpty()) return false
+        leavePreview()
         cancelRequest()
 
         val oldFormattedId = currentLocation.value?.location?.formattedId ?: ""
@@ -524,6 +694,7 @@ class MainActivityViewModel @Inject constructor(
             return false
         }
 
+        leavePreview()
         _locationListLoading.value = true
 
         val locationWithValidTimeZone = if (context != null && location.isTimeZoneInvalid) {
@@ -777,9 +948,10 @@ class MainActivityViewModel @Inject constructor(
     }
 
     fun deleteAllLocations() {
+        leavePreview()
         updateInnerData(emptyList())
         viewModelScope.launchIO {
-            locationRepository.deleteAll()
+            locationWrites.withLock { locationRepository.deleteAll() }
         }
     }
 
@@ -821,7 +993,9 @@ class MainActivityViewModel @Inject constructor(
 
     fun writeLocationList(locationList: List<Location>) {
         viewModelScope.launchIO {
-            locationRepository.addAll(locationList)
+            // Serialize whole-list writes with single-star mutations. Read the latest list
+            // under the lock, so an old reorder cannot delete a freshly starred location.
+            locationWrites.withLock { locationRepository.addAll(validLocationList.value) }
         }
     }
 
@@ -829,7 +1003,11 @@ class MainActivityViewModel @Inject constructor(
         viewModelScope.launchIO {
             // Note: we will have a gap in the listOrder, but this doesn't cause any issue, and
             // it will fix by itself on next rewrite of the full location list
-            locationRepository.delete(location.formattedId)
+            locationWrites.withLock {
+                if (validLocationList.value.none { it.formattedId == location.formattedId }) {
+                    locationRepository.delete(location.formattedId)
+                }
+            }
             // It cascades delete location parameters, weather and so on
         }
     }
@@ -840,6 +1018,7 @@ class MainActivityViewModel @Inject constructor(
         context: Context,
         location: Location,
         callback: WeatherRequestCallback,
+        persist: Boolean = true,
     ) {
         try {
             val locationPositionErrors = if (location.isCurrentPosition) {
@@ -848,7 +1027,7 @@ class MainActivityViewModel @Inject constructor(
                 emptyList()
             }
 
-            val locationResult = refreshHelper.getLocation(context, location)
+            val locationResult = refreshHelper.getLocation(context, location, persist = persist)
             if (locationResult.location.isUsable && !locationResult.location.needsGeocodeRefresh) {
                 val ignoreCaching = SphericalUtil.computeDistanceBetween(
                     LatLng(locationResult.location.latitude, locationResult.location.longitude),
@@ -859,10 +1038,12 @@ class MainActivityViewModel @Inject constructor(
                     locationResult.location,
                     location.longitude != locationResult.location.longitude ||
                         location.latitude != locationResult.location.latitude,
-                    ignoreCaching
+                    ignoreCaching,
+                    persist = persist
                 )
                 callback.onCompleted(
-                    locationResult.location.copy(weather = weatherResult.weather),
+                    locationResult.location.copy(weather = weatherResult.weather,
+                        parameters = weatherResult.locationParameters ?: locationResult.location.parameters),
                     locationPositionErrors + locationResult.errors + weatherResult.errors
                 )
             } else {
@@ -871,6 +1052,8 @@ class MainActivityViewModel @Inject constructor(
                     locationPositionErrors + locationResult.errors
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             // Should never happen
             e.printStackTrace()
@@ -879,6 +1062,11 @@ class MainActivityViewModel @Inject constructor(
                 listOf(RefreshError(RefreshErrorType.DATA_REFRESH_FAILED))
             )
         }
+    }
+
+    override fun onCleared() {
+        leavePreview()
+        super.onCleared()
     }
 
     companion object {

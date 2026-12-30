@@ -32,6 +32,7 @@ import org.breezyweather.common.source.PollenIndexSource
 import org.breezyweather.domain.weather.index.PollutantIndex
 import org.breezyweather.sources.SourceManager
 import javax.inject.Inject
+import org.breezyweather.ui.main.PreviewForecastStore
 
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
@@ -65,19 +66,18 @@ class DetailsViewModel @Inject constructor(
 
     private fun reloadLocation() {
         viewModelScope.launch {
-            var locationC: Location? = null
-            if (!formattedId.isNullOrEmpty()) {
-                locationC = locationRepository.getLocation(formattedId, withParameters = false)
-            }
-            if (locationC == null) {
-                locationC = locationRepository.getFirstLocation(withParameters = false)
+            val preview = PreviewForecastStore.forId(formattedId)
+            val locationC = preview ?: if (!formattedId.isNullOrEmpty()) {
+                locationRepository.getLocation(formattedId, withParameters = false)
+            } else {
+                locationRepository.getFirstLocation(withParameters = false)
             }
             if (locationC == null) {
                 // The database is empty; we should never have entered daily screen
                 return@launch
             }
 
-            val weather = weatherRepository.getWeatherByLocationId(
+            val weather = if (preview != null) preview.weather else weatherRepository.getWeatherByLocationId(
                 locationC.formattedId,
                 withDaily = true,
                 withHourly = true, // 24-hour charts

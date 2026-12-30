@@ -230,18 +230,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         }
         LaunchedEffect(chosenResult) {
             chosenResult?.let { location ->
-                val existing = viewModel.validLocationList.value.firstOrNull {
-                    !it.isCurrentPosition && kotlin.math.abs(it.latitude - location.latitude) < 0.00001 &&
-                        kotlin.math.abs(it.longitude - location.longitude) < 0.00001
-                }
-                if (existing != null) {
-                    viewModel.setLocation(existing.formattedId)
-                } else {
-                    val added = viewModel.addLocation(location, null, requireContext())
-                    SnackbarHelper.showSnackbar(getString(
-                        if (added) R.string.location_message_added else R.string.location_message_already_exists
-                    ))
-                }
+                viewModel.previewSearchLocation(location)
                 query = ""
                 inlineSearch.clearSearch()
                 keyboard?.hide()

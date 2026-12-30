@@ -2,6 +2,12 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <item android:id="@+id/action_rainshine_favorite"
+        android:title="@string/rainshine_add_favorite"
+        android:orderInCategory="40"
+        android:icon="@drawable/ic_rainshine_star_outline"
+        app:showAsAction="always" />
+
     <item android:id="@+id/action_forecast_map"
         android:title="@string/rainshine_map"
         android:orderInCategory="50"

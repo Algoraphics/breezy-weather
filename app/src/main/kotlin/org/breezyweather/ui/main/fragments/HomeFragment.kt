@@ -36,6 +36,7 @@ import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.recyclerview.widget.RecyclerView
 import breezyweather.domain.location.model.Location
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
 import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.extensions.density
@@ -208,6 +209,7 @@ class HomeFragment : MainModuleFragment() {
         binding.toolbar.setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
                 R.id.action_forecast_map -> callback?.onForecastMapClicked()
+                R.id.action_rainshine_favorite -> viewModel.toggleCurrentFavorite()
                 R.id.action_edit -> callback?.onEditIconClicked()
                 R.id.action_open_in_other_app -> callback?.onOpenInOtherAppIconClicked()
             }
@@ -216,6 +218,7 @@ class HomeFragment : MainModuleFragment() {
         // Keep Home focused on the forecast; location settings remain accessible from Locations.
         binding.toolbar.menu.removeItem(R.id.action_edit)
         binding.toolbar.menu.removeItem(R.id.action_open_in_other_app)
+        binding.toolbar.menu.findItem(R.id.action_rainshine_favorite)?.isVisible = false
 
         binding.switchLayout.interactiveLayer = resources.configuration.screenWidthDp < 640
         binding.switchLayout.setOnSwitchListener(switchListener)
@@ -286,6 +289,22 @@ class HomeFragment : MainModuleFragment() {
                     if (it?.location != lastCurrentLocation) {
                         updateViews(it?.location)
                         lastCurrentLocation = it?.location
+                    }
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(viewModel.currentLocation, viewModel.validLocationList, viewModel.favoriteUpdating) { current, saved, busy ->
+                    Triple(current?.location, saved, busy)
+                }.collect { (location, saved, busy) ->
+                    binding.toolbar.menu.findItem(R.id.action_rainshine_favorite)?.apply {
+                        isVisible = location != null && location.isUsable && !location.isCurrentPosition
+                        isEnabled = !busy
+                        val starred = location != null && saved.any { it.formattedId == location.formattedId }
+                        setIcon(if (starred) R.drawable.ic_rainshine_star_filled else R.drawable.ic_rainshine_star_outline)
+                        setTitle(if (starred) R.string.rainshine_remove_favorite else R.string.rainshine_add_favorite)
                     }
                 }
             }

@@ -191,6 +191,7 @@ class RefreshHelper @Inject constructor(
     suspend fun getLocation(
         context: Context,
         location: Location,
+        persist: Boolean = true,
     ): LocationResult {
         // Longitude and latitude incorrect? Let’s return earlier
         if (location.isCurrentPosition && !currentLocationStore.isUsable) {
@@ -379,7 +380,7 @@ class RefreshHelper @Inject constructor(
         }
 
         // STEP 5 - If there was any change, update in database
-        if (needsSavingToDb || resolvedLocation != locationWithTimeZone) {
+        if (persist && (needsSavingToDb || resolvedLocation != locationWithTimeZone)) {
             locationRepository.update(resolvedLocation)
         }
 
@@ -521,6 +522,7 @@ class RefreshHelper @Inject constructor(
         location: Location,
         coordinatesChanged: Boolean,
         ignoreCaching: Boolean = false,
+        persist: Boolean = true,
     ): WeatherResult {
         try {
             if (!location.isUsable || location.needsGeocodeRefresh) {
@@ -1057,9 +1059,11 @@ class RefreshHelper @Inject constructor(
                 alertList = weatherWrapperCompleted.alertList ?: emptyList(),
                 normals = weatherWrapperCompleted.normals ?: emptyMap()
             )
-            locationRepository.insertParameters(location.formattedId, locationParameters)
-            weatherRepository.insert(location, weather)
-            return WeatherResult(weather, errors)
+            if (persist) {
+                locationRepository.insertParameters(location.formattedId, locationParameters)
+                weatherRepository.insert(location, weather)
+            }
+            return WeatherResult(weather, errors, locationParameters.toMap())
         } catch (e: Throwable) {
             e.printStackTrace()
             return WeatherResult(

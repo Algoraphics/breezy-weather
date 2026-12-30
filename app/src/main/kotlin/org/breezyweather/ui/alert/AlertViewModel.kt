@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import org.breezyweather.ui.main.PreviewForecastStore
 
 @HiltViewModel
 class AlertViewModel @Inject constructor(
@@ -47,12 +48,11 @@ class AlertViewModel @Inject constructor(
 
     private fun reloadLocation() {
         viewModelScope.launch {
-            var locationC: Location? = null
-            if (!formattedId.isNullOrEmpty()) {
-                locationC = locationRepository.getLocation(formattedId, withParameters = false)
-            }
-            if (locationC == null) {
-                locationC = locationRepository.getFirstLocation(withParameters = false)
+            val preview = PreviewForecastStore.forId(formattedId)
+            val locationC = preview ?: if (!formattedId.isNullOrEmpty()) {
+                locationRepository.getLocation(formattedId, withParameters = false)
+            } else {
+                locationRepository.getFirstLocation(withParameters = false)
             }
             if (locationC == null) {
                 // The database is empty; we should never have entered alert screen
@@ -61,7 +61,7 @@ class AlertViewModel @Inject constructor(
 
             // Daily weather data is needed to check if the sun is still up or if it has set when
             // day/night mode per location is enabled.
-            val weather = weatherRepository.getWeatherByLocationId(
+            val weather = if (preview != null) preview.weather else weatherRepository.getWeatherByLocationId(
                 locationC.formattedId,
                 withDaily = true,
                 withHourly = false,

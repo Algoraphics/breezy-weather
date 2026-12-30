@@ -25,6 +25,7 @@ import org.breezyweather.ui.main.adapters.main.holder.nearestForecastDateIndex
 import org.breezyweather.ui.main.adapters.main.holder.resolveRefreshCardAnchor
 import org.breezyweather.unit.temperature.TemperatureUnit
 import org.junit.jupiter.api.Test
+import org.breezyweather.ui.main.PreviewForecastStore
 import org.breezyweather.ui.map.WeatherLayerCatalog
 import org.breezyweather.ui.map.WeatherOverlay
 import org.breezyweather.ui.map.WeatherFrameKind
@@ -32,6 +33,23 @@ import java.util.Date
 import java.util.TimeZone
 
 class RainshineDailySummaryTest {
+    @Test
+    fun temporaryForecastStoreOnlyReturnsMatchingLocation() {
+        val first = Location(latitude = 37.6, longitude = -122.4)
+        val second = Location(latitude = 25.7, longitude = -80.2)
+        try {
+            PreviewForecastStore.current = first
+            PreviewForecastStore.forId(first.formattedId) shouldBe first
+            PreviewForecastStore.forId(second.formattedId) shouldBe null
+            PreviewForecastStore.forId(null) shouldBe null
+            PreviewForecastStore.current = second
+            PreviewForecastStore.forId(first.formattedId) shouldBe null
+            PreviewForecastStore.forId(second.formattedId) shouldBe second
+        } finally {
+            PreviewForecastStore.current = null
+        }
+    }
+
     @Test
     fun forecastTitleAddsKnownRegionWithoutRepeatingIt() {
         Location(countryCode = "US", admin1 = "California").forecastTitleWithRegion("Millbrae") shouldBe "Millbrae, CA"

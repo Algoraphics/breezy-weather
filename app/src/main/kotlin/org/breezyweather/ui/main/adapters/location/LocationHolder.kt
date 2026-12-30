@@ -30,6 +30,7 @@ import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.databinding.ItemLocationCardBinding
 import org.breezyweather.domain.location.model.isDaylight
 import org.breezyweather.ui.theme.resource.providers.ResourceProvider
+import kotlin.math.roundToInt
 
 class LocationHolder(
     private val mBinding: ItemLocationCardBinding,
@@ -110,6 +111,15 @@ class LocationHolder(
             }
         )
         mBinding.title1.text = model.title
+        val currentIcon = if (model.currentPosition) {
+            val size = (18f * context.resources.displayMetrics.density).roundToInt()
+            ContextCompat.getDrawable(context, R.drawable.ic_rainshine_recenter)?.mutate()?.apply {
+                setTint(mBinding.title1.currentTextColor)
+                setBounds(0, 0, size, size)
+            }
+        } else null
+        mBinding.title1.compoundDrawablePadding = (4f * context.resources.displayMetrics.density).roundToInt()
+        mBinding.title1.setCompoundDrawablesRelative(currentIcon, null, null, null)
         if (model.body.isEmpty()) {
             mBinding.title2.visibility = View.GONE
         } else {

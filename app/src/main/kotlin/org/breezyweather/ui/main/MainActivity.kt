@@ -205,12 +205,8 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
                     Location::class.java
                 )
                 if (location != null) {
-                    if (viewModel.locationExists(location)) {
-                        SnackbarHelper.showSnackbar(getString(R.string.location_message_already_exists))
-                    } else {
-                        viewModel.addLocation(location, null, this)
-                        SnackbarHelper.showSnackbar(getString(R.string.location_message_added))
-                    }
+                    viewModel.previewSearchLocation(location)
+                    if (!isDrawerLayoutVisible) setManagementFragmentVisibility(false)
                 }
             }
         }
@@ -309,7 +305,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             ?.let { runCatching { ForecastSwipeDestination.valueOf(it) }.getOrNull() }
         if (binding.drawerLayout == null && restoredLayer != null) {
             openForecastLayer(restoredLayer, animate = false)
-        } else if (viewModel.validLocationList.value.isEmpty()) {
+        } else if (viewModel.validLocationList.value.isEmpty() && viewModel.currentLocation.value == null) {
             setManagementFragmentVisibility(true)
         } else if (viewModel.validLocationList.value.size == 1 && isLandscape && isDrawerLayoutVisible) {
             setManagementFragmentVisibility(false)
