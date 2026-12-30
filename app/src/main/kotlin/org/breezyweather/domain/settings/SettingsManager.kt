@@ -61,13 +61,10 @@ class SettingsManager private constructor(
         const val DEFAULT_CARD_DISPLAY = "nowcast" +
             "&daily_forecast" +
             "&hourly_forecast" +
-            "&precipitation" +
-            "&wind" +
             "&air_quality" +
             "&pollen" +
             "&humidity" +
             "&uv" +
-            "&visibility" +
             "&pressure" +
             "&sun" +
             "&moon"
@@ -279,14 +276,20 @@ class SettingsManager private constructor(
         set(value) {
             config
                 .edit()
-                .putString("card_display", CardDisplay.toValue(value))
+                .putString("rainshine_card_display", CardDisplay.toValue(value))
                 .apply()
         }
-        get() = CardDisplay
-            .toCardDisplayList(
-                config.getString("card_display", DEFAULT_CARD_DISPLAY)
-            )
-            .toMutableList()
+        get() {
+            val current = config.getString("rainshine_card_display", null)
+            if (current != null) return CardDisplay.toCardDisplayList(current).toMutableList()
+            // Retain the prior ordering and other hidden cards on upgrade, but
+            // remove the three standalones now covered by the overview design.
+            return CardDisplay.toCardDisplayList(config.getString("card_display", DEFAULT_CARD_DISPLAY))
+                .filterNot {
+                    it == CardDisplay.CARD_VISIBILITY || it == CardDisplay.CARD_WIND ||
+                        it == CardDisplay.CARD_PRECIPITATION
+                }.toMutableList()
+        }
 
     var dailyTrendDisplayList: List<DailyTrendDisplay>
         set(value) {
