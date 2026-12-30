@@ -1,0 +1,89 @@
+name: Rainshine station coverage check
+on:
+  push:
+    branches: [rainshine-verify-stations]
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  station-coverage:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check NOAA observation coverage
+        run: |
+          set -o pipefail
+          python3 - <<'PY' | tee "$RUNNER_TEMP/station-check.log"
+          import datetime as dt
+          import json
+          import math
+          import urllib.parse
+          import urllib.request
+
+          endpoint = "https://mapservices.weather.noaa.gov/vector/rest/services/obs/surface_obs/MapServer/60/query"
+          boxes = {
+              "San Francisco": "-122.54,37.70,-122.35,37.84",
+              "Central Bay": "-122.62,37.58,-122.21,37.94",
+              "Greater Bay Area": "-123.02,37.25,-121.75,38.35",
+          }
+          now = dt.datetime.now(dt.timezone.utc).timestamp() * 1000
+          central = None
+          for name, bbox in boxes.items():
+              query = {
+                  "f": "json", "where": "temperature IS NOT NULL", "geometry": bbox,
+                  "geometryType": "esriGeometryEnvelope", "inSR": "4326", "outSR": "4326",
+                  "spatialRel": "esriSpatialRelIntersects", "returnGeometry": "true",
+                  "outFields": "stationname,temperature,timeobs", "resultRecordCount": 200,
+              }
+              request = urllib.request.Request(endpoint + "?" + urllib.parse.urlencode(query),
+                                               headers={"User-Agent": "Rainshine Weather (personal Android forecast map)"})
+              try:
+                  with urllib.request.urlopen(request, timeout=18) as response:
+                      body = json.loads(response.read(512_001))
+              except urllib.error.HTTPError as e:
+                  print(f"{name} HTTP {e.code}: {e.read(180).decode(errors='replace')}", flush=True)
+                  raise
+              if "error" in body:
+                  print(f"{name} service error: {body['error']}", flush=True)
+                  raise SystemExit(1)
+
+              latest = {}
+              for feature in body.get("features", []):
+                  point = feature.get("geometry", {})
+                  row = feature.get("attributes", {})
+                  temp, time, code = row.get("temperature"), row.get("timeobs"), row.get("stationname")
+                  if not code or not isinstance(time, (int, float)) or not isinstance(temp, (int, float)):
+                      continue
+                  if not math.isfinite(temp) or not -100 <= temp <= 140 or "x" not in point or "y" not in point:
+                      continue
+                  if code not in latest or time > latest[code][1]:
+                      latest[code] = (temp, time)
+              fresh = {code: temp for code, (temp, time) in latest.items() if -300_000 <= now - time <= 5_400_000}
+              band = f"; {min(fresh.values()):g}–{max(fresh.values()):g} F" if fresh else ""
+              print(f"{name}: {len(fresh)} fresh of {len(latest)} stations{band}", flush=True)
+              if name == "Central Bay":
+                  central = fresh
+                  print("Central Bay IDs: " + ", ".join(sorted(fresh)[:14]), flush=True)
+          if not central:
+              raise SystemExit("No recent Central Bay temperatures")
+          PY
+      - name: Report coverage
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          n=0
+          if [ -f "$RUNNER_TEMP/station-check.log" ]; then
+            while IFS= read -r line; do
+              n=$((n+1))
+              summary="$(printf '%s' "$line" | cut -c1-135)"
+              gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success \
+                -f "context=rainshine/stations-detail-$n" -f "description=$summary"
+            done < <(head -n 10 "$RUNNER_TEMP/station-check.log")
+          fi
+          state=failure
+          if [ "$JOB_STATUS" = success ]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f "state=$state" -f context=rainshine/stations-check \
+            -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
