@@ -54,7 +54,7 @@
             android:id="@+id/daily_block_trendRecyclerView"
             android:layout_width="match_parent"
             android:layout_height="@dimen/rainshine_daily_overview_height"
-            android:layout_marginTop="@dimen/small_margin"
+            android:layout_marginTop="4dp"
             tools:ignore="UnusedAttribute"
             app:layout_constraintTop_toBottomOf="@+id/daily_block_subtitle"
             app:layout_constraintStart_toStartOf="parent" />
