@@ -36,7 +36,7 @@ class LocationModel(
     var weatherCode: WeatherCode? = null
     var weatherText: String? = null
     val currentPosition: Boolean = location.isCurrentPosition
-    val title: String = location.getPlace(context)
+    val title: String = location.getPlace(context, preferNeighborhood = true)
     var alerts: Int = 0
     var body: String
 

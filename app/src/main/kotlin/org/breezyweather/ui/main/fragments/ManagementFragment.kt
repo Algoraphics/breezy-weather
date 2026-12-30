@@ -695,7 +695,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        location.getPlace(context, showCurrentPositionInPriority = true),
+                        location.getPlace(context, showCurrentPositionInPriority = true, preferNeighborhood = true),
                         style = MaterialTheme.typography.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
