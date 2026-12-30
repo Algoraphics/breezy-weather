@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import breezyweather.domain.location.model.Location
-import org.breezyweather.common.extensions.toCalendarWithTimeZone
 import org.breezyweather.common.options.appearance.CardDisplay
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.domain.weather.model.isIndexValid
@@ -49,7 +48,6 @@ import org.breezyweather.ui.main.adapters.main.holder.VisibilityViewHolder
 import org.breezyweather.ui.main.adapters.main.holder.WindViewHolder
 import org.breezyweather.ui.theme.resource.providers.ResourceProvider
 import org.breezyweather.ui.theme.weatherView.WeatherView
-import java.util.Calendar
 import java.util.Collections
 import java.util.Date
 
@@ -116,25 +114,11 @@ class MainAdapter(
                 if (c === CardDisplay.CARD_HOURLY_FORECAST && weather.nextHourlyForecast.isEmpty()) {
                     continue
                 }
-                if (c === CardDisplay.CARD_PRECIPITATION) {
-                    val cal = Date().toCalendarWithTimeZone(location.timeZone)
-                    val currentHour = cal[Calendar.HOUR_OF_DAY]
-                    val precipitation = if (currentHour < 5) {
-                        weather.todayIndex?.let { todayIndex ->
-                            weather.dailyForecast.getOrElse(todayIndex.minus(1)) { null }?.night?.precipitation
-                        }
-                    } else if (currentHour < 17) {
-                        weather.today?.day?.precipitation
-                    } else {
-                        weather.today?.night?.precipitation
-                    }
-                    if (precipitation?.total == null) {
-                        continue
-                    }
-                }
-                if (c === CardDisplay.CARD_WIND && weather.current?.wind?.isValid != true) {
-                    continue
-                }
+                // These two cards are detail-page entry points even when current
+                // readings are absent or winds are calm. Only hide if no daily page exists.
+                if ((c === CardDisplay.CARD_PRECIPITATION || c === CardDisplay.CARD_WIND) &&
+                    weather.dailyForecast.isEmpty()
+                ) continue
                 if (c === CardDisplay.CARD_AIR_QUALITY && weather.validAirQuality == null) {
                     continue
                 }

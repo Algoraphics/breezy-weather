@@ -51,6 +51,10 @@ class WindViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         super.onBindView(activity, location, provider, listAnimationEnabled, itemAnimationEnabled)
 
         val talkBackBuilder = StringBuilder(context.getString(R.string.wind))
+        windSpeedValueView.text = "—"
+        windDetailView.text = ""
+        windDirectionView.visibility = View.GONE
+        windDirectionView.rotation = 0f
 
         location.weather?.current?.wind?.let { wind ->
             talkBackBuilder.append(context.getString(R.string.colon_separator))

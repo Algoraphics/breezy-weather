@@ -67,7 +67,9 @@ class SettingsManager private constructor(
             "&uv" +
             "&pressure" +
             "&sun" +
-            "&moon"
+            "&moon" +
+            "&wind" +
+            "&precipitation"
         const val DEFAULT_DAILY_TREND_DISPLAY = "temperature" +
             "&wind" +
             "&precipitation" +
@@ -276,19 +278,24 @@ class SettingsManager private constructor(
         set(value) {
             config
                 .edit()
-                .putString("rainshine_card_display", CardDisplay.toValue(value))
+                .putString("rainshine_card_display_v2", CardDisplay.toValue(value))
                 .apply()
         }
         get() {
-            val current = config.getString("rainshine_card_display", null)
+            val current = config.getString("rainshine_card_display_v2", null)
             if (current != null) return CardDisplay.toCardDisplayList(current).toMutableList()
-            // Retain the prior ordering and other hidden cards on upgrade, but
-            // remove the three standalones now covered by the overview design.
-            return CardDisplay.toCardDisplayList(config.getString("card_display", DEFAULT_CARD_DISPLAY))
-                .filterNot {
-                    it == CardDisplay.CARD_VISIBILITY || it == CardDisplay.CARD_WIND ||
-                        it == CardDisplay.CARD_PRECIPITATION
-                }.toMutableList()
+            val previousRainshine = config.getString("rainshine_card_display", null)
+            val previous = CardDisplay.toCardDisplayList(
+                previousRainshine ?: config.getString("card_display", DEFAULT_CARD_DISPLAY)
+            )
+            // One-time restoration of wind and precipitation detail entry points at the bottom.
+            // After this, ordinary card settings can still hide or reorder either.
+            val restored = previous.filterNot {
+                it == CardDisplay.CARD_WIND || it == CardDisplay.CARD_PRECIPITATION ||
+                    (previousRainshine == null && it == CardDisplay.CARD_VISIBILITY)
+            } + listOf(CardDisplay.CARD_WIND, CardDisplay.CARD_PRECIPITATION)
+            config.edit().putString("rainshine_card_display_v2", CardDisplay.toValue(restored)).apply()
+            return restored.toMutableList()
         }
 
     var dailyTrendDisplayList: List<DailyTrendDisplay>
