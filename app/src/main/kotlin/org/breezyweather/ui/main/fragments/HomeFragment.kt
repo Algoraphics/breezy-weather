@@ -26,6 +26,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.TooltipCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.children
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
@@ -387,6 +388,20 @@ class HomeFragment : MainModuleFragment() {
         val forecastBottom = viewport.bottom - if (landscape) recycler.paddingBottom else 0
         val actionHeight = resources.getDimensionPixelSize(R.dimen.rainshine_forecast_action_height)
         val desiredHeight = binding.forecastActions.forecastActionColumn.childCount * actionHeight
+        val navigationDescription = binding.toolbar.navigationContentDescription
+        val navigationButton = binding.toolbar.children.firstOrNull {
+            navigationDescription != null && it.contentDescription == navigationDescription
+        }
+        val top = if (navigationButton != null) {
+            viewport.set(0, 0, navigationButton.width, navigationButton.height)
+            binding.root.offsetDescendantRectToMyCoords(navigationButton, viewport)
+            actions.translationX = viewport.exactCenterX() - actions.left - actions.width / 2f
+            // The first action's center is one row below the toolbar button's center.
+            viewport.centerY() + actionHeight / 2
+        } else {
+            actions.translationX = 0f
+            forecastTop
+        }
 
         val anchorToHeader = !landscape && (adapter?.itemCount ?: 0) > 0
         val header = if (anchorToHeader) recycler.layoutManager?.findViewByPosition(0) else null
@@ -395,16 +410,11 @@ class HomeFragment : MainModuleFragment() {
             return
         }
         val bottom = if (header == null) {
-            minOf(forecastBottom, forecastTop + desiredHeight)
+            forecastBottom
         } else {
             viewport.set(0, 0, header.width, header.height)
             binding.root.offsetDescendantRectToMyCoords(header, viewport)
             minOf(forecastBottom, viewport.bottom)
-        }
-        val top = if (header == null) {
-            forecastTop
-        } else {
-            maxOf(forecastTop, viewport.top)
         }
         val height = minOf(desiredHeight, bottom - top)
         actions.visibility = if (bottom > forecastTop && height >= actionHeight) View.VISIBLE else View.INVISIBLE

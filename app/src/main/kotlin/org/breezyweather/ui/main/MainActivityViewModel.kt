@@ -187,11 +187,19 @@ class MainActivityViewModel @Inject constructor(
     }
 
     fun jumpToCurrentLocation(context: Context) {
+        val previousRequest = locationPermissionsRequest.value
         val current = validLocationList.value.firstOrNull { it.isCurrentPosition }
         if (current != null) {
             setLocation(current.formattedId)
         } else {
             addCurrentLocation(context)
+        }
+
+        // An already selected or cached GPS forecast may not have triggered a refresh.
+        if (locationPermissionsRequest.value === previousRequest) {
+            currentLocation.value?.location?.takeIf { it.isCurrentPosition }?.let { selected ->
+                requestLocationPermissions(context, selected, triggeredByUser = true)
+            }
         }
     }
 
@@ -432,53 +440,30 @@ class MainActivityViewModel @Inject constructor(
             }
         }
 
-        if (!checkPermissions) {
-            updating = true
-            SettingsManager.getInstance(getApplication())
-                .weatherManualUpdateLastTimestamp = Date().time
-            SettingsManager.getInstance(getApplication())
-                .weatherManualUpdateLastLocationId = locationToCheck.formattedId
-            viewModelScope.launchIO {
-                getWeather(
-                    getApplication(),
-                    locationToCheck,
-                    this@MainActivityViewModel
-                )
-            }
+        if (checkPermissions && requestLocationPermissions(getApplication(), locationToCheck, triggeredByUser)) {
+            updating = false
             return
         }
-
-        // check permissions.
-        val locationPermissionList: MutableList<String> = mutableListOf()
-        if (locationToCheck.isCurrentPosition) {
-            locationPermissionList.addAll(
-                getLocatePermissionList(getApplication())
-                    .filter { !(getApplication() as Application).hasPermission(it) }
-                    .toMutableList()
-            )
-        }
-        if (locationPermissionList.isEmpty()) {
-            // already got all permissions -> request data directly.
-            updating = true
-            SettingsManager.getInstance(getApplication())
-                .weatherManualUpdateLastTimestamp = Date().time
-            SettingsManager.getInstance(getApplication())
-                .weatherManualUpdateLastLocationId = locationToCheck.formattedId
-            viewModelScope.launchIO {
-                getWeather(
-                    getApplication(),
-                    locationToCheck,
-                    this@MainActivityViewModel
-                )
-            }
-        } else {
-            updating = false
-            locationPermissionsRequest.value = PermissionsRequest(
-                locationPermissionList,
+        updating = true
+        SettingsManager.getInstance(getApplication())
+            .weatherManualUpdateLastTimestamp = Date().time
+        SettingsManager.getInstance(getApplication())
+            .weatherManualUpdateLastLocationId = locationToCheck.formattedId
+        viewModelScope.launchIO {
+            getWeather(
+                getApplication(),
                 locationToCheck,
-                triggeredByUser
+                this@MainActivityViewModel
             )
         }
+    }
+
+    private fun requestLocationPermissions(context: Context, location: Location, triggeredByUser: Boolean): Boolean {
+        if (!location.isCurrentPosition) return false
+        val missing = getLocatePermissionList(context).filterNot { context.hasPermission(it) }
+        if (missing.isEmpty()) return false
+        locationPermissionsRequest.value = PermissionsRequest(missing, location, triggeredByUser)
+        return true
     }
 
     fun cancelRequest() {

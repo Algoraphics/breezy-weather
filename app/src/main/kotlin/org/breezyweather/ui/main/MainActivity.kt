@@ -16,7 +16,6 @@
 
 package org.breezyweather.ui.main
 
-import android.Manifest
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -89,7 +88,6 @@ import org.breezyweather.common.utils.helpers.SnackbarHelper
 import org.breezyweather.databinding.ActivityMainBinding
 import org.breezyweather.domain.settings.SettingsChangedMessage
 import org.breezyweather.sources.SourceManager
-import org.breezyweather.ui.common.composables.AlertDialogConfirmOnly
 import org.breezyweather.ui.common.composables.AlertDialogNoPadding
 import org.breezyweather.ui.common.composables.LocationPreference
 import org.breezyweather.ui.common.widgets.ForecastSwipeDestination
@@ -457,58 +455,9 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.locationPermissionsRequest.collect {
-                    if (it != null &&
-                        it.permissionList.isNotEmpty() &&
-                        it.consume()
-                    ) {
-                        // only show dialog if we need request basic location permissions.
-                        var showLocationPermissionDialog = false
-                        for (permission in it.permissionList) {
-                            if (isLocationPermission(permission)) {
-                                showLocationPermissionDialog = true
-                                break
-                            }
-                        }
-
-                        if (showLocationPermissionDialog &&
-                            !viewModel.statementManager.isLocationPermissionDialogAlreadyShown
-                        ) {
-                            val dialogLocationPermissionOpenState = mutableStateOf(true)
-                            binding.locationPermissionDialog.setContent {
-                                BreezyWeatherTheme(
-                                    !ThemeManager.isLightTheme(this@MainActivity, daylight = isDaylight)
-                                ) {
-                                    if (dialogLocationPermissionOpenState.value) {
-                                        AlertDialogConfirmOnly(
-                                            title = R.string.dialog_permissions_location_title,
-                                            content = R.string.dialog_permissions_location_content,
-                                            confirmButtonText = R.string.action_next,
-                                            onConfirm = {
-                                                // mark declared.
-                                                viewModel.statementManager
-                                                    .setLocationPermissionDialogAlreadyShown()
-
-                                                val request = viewModel.locationPermissionsRequest.value
-                                                if (request != null &&
-                                                    request.permissionList.isNotEmpty() &&
-                                                    request.target != null
-                                                ) {
-                                                    requestPermissions(
-                                                        request.permissionList.toTypedArray(),
-                                                        PERMISSION_CODE_LOCATION_ACCESS
-                                                    )
-                                                }
-
-                                                dialogLocationPermissionOpenState.value = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            requestPermissions(it.permissionList.toTypedArray(), PERMISSION_CODE_LOCATION_ACCESS)
-                        }
+                viewModel.locationPermissionsRequest.collect { request ->
+                    if (request != null && request.permissionList.isNotEmpty() && request.consume()) {
+                        requestPermissions(request.permissionList.toTypedArray(), PERMISSION_CODE_LOCATION_ACCESS)
                     }
                 }
             }
@@ -787,16 +736,12 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             return
         }
         if (requestCode == PERMISSION_CODE_LOCATION_ACCESS) {
+            viewModel.locationPermissionsRequest.value = null
             viewModel.updateWithUpdatingChecking(
                 triggeredByUser = false,
                 checkPermissions = false
             )
         }
-    }
-
-    private fun isLocationPermission(permission: String): Boolean {
-        return permission == Manifest.permission.ACCESS_COARSE_LOCATION ||
-            permission == Manifest.permission.ACCESS_FINE_LOCATION
     }
 
     val isDaylight: Boolean
