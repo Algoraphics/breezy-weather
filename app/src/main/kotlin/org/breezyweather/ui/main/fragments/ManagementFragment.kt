@@ -596,7 +596,10 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                 (requireActivity() as MainActivity).sourceManager,
                 mClickListener = { formattedId ->
                     viewModel.setLocation(formattedId)
-                    parentFragmentManager.popBackStack()
+                    // Phone Locations is now a live overlay, not a back-stack entry.
+                    if (this is PushedManagementFragment) {
+                        (requireActivity() as MainActivity).setManagementFragmentVisibility(false)
+                    }
                 }
             ) { holder ->
                 itemTouchHelper.startDrag(holder)
