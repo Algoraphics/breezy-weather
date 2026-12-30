@@ -106,7 +106,11 @@ assert.equal((mainActivity.match(/viewModel\.previewMapLocation\(this, latitude,
 assert.match(mainActivity,/ACTION_VIEW -> \{[\s\S]*?viewModel\.askToAddLocation\(/);
 assert.match(mainVm,/fun askToAddLocation\([\s\S]*?addLocation\(location\)/);
 const mapPreview = mainVm.slice(mainVm.indexOf('    fun previewMapLocation('), mainVm.indexOf('    // For non-NWS sources'));
-assert.match(mapPreview,/openForecastPreview\(preview\)/);
+assert.match(mapPreview,/_mapForecastOpening\.value = true[\s\S]*?resolveForecastPoint/);
+assert.match(mapPreview,/openForecastPreview\(preview\)[\s\S]*?finally \{\s*_mapForecastOpening\.value = false/);
+const home = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/main/fragments/HomeFragment.kt','utf8');
+assert.match(home,/combine\(viewModel\.currentLocation, viewModel\.mapForecastOpening\)[\s\S]*?current\?\.location\.takeUnless \{ opening \}/);
+assert.match(home,/combine\(viewModel\.loading, viewModel\.mapForecastOpening\)/);
 assert.equal(/addLocation\(|appendFavorite\(/.test(mapPreview),false,'Opening a map point should only preview it');
 assert.match(mainVm,/fun requestPreviewWeather[\s\S]*?persist = false/);
 assert.match(refresh,/if \(persist\) \{\s*locationRepository\.insertParameters[\s\S]*?weatherRepository\.insert/);

@@ -286,15 +286,14 @@ class HomeFragment : MainModuleFragment() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.currentLocation.collect {
-                    if (it?.location != null) {
-                        binding.emptyText.visibility = if (it.location.weather != null) View.GONE else View.VISIBLE
-                    } else {
-                        binding.emptyText.visibility = View.GONE
-                    }
-                    if (it?.location != lastCurrentLocation) {
-                        updateViews(it?.location)
-                        lastCurrentLocation = it?.location
+                combine(viewModel.currentLocation, viewModel.mapForecastOpening) { current, opening ->
+                    current?.location.takeUnless { opening }
+                }.collect { location ->
+                    val showEmpty = location != null && location.weather == null && !viewModel.loading.value
+                    binding.emptyText.visibility = if (showEmpty) View.VISIBLE else View.GONE
+                    if (location != lastCurrentLocation) {
+                        updateViews(location)
+                        lastCurrentLocation = location
                     }
                 }
             }
@@ -302,8 +301,11 @@ class HomeFragment : MainModuleFragment() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(viewModel.currentLocation, viewModel.validLocationList, viewModel.favoriteUpdating) { current, saved, busy ->
-                    Triple(current?.location, saved, busy)
+                combine(
+                    viewModel.currentLocation, viewModel.validLocationList,
+                    viewModel.favoriteUpdating, viewModel.mapForecastOpening
+                ) { current, saved, busy, opening ->
+                    Triple(current?.location.takeUnless { opening }, saved, busy)
                 }.collect { (location, saved, busy) ->
                     binding.toolbar.menu.findItem(R.id.action_rainshine_history)?.isEnabled = location?.isUsable == true
                     binding.toolbar.menu.findItem(R.id.action_rainshine_favorite)?.apply {
@@ -323,9 +325,9 @@ class HomeFragment : MainModuleFragment() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.loading.collect {
-                    setRefreshing(it)
-                }
+                combine(viewModel.loading, viewModel.mapForecastOpening) { loading, opening ->
+                    loading || opening
+                }.collect { setRefreshing(it) }
             }
         }
 
@@ -338,12 +340,15 @@ class HomeFragment : MainModuleFragment() {
     }
 
     // control.
-    fun updateViews(location: Location? = viewModel.currentLocation.value?.location) {
+    private fun visibleForecast(): Location? =
+        viewModel.currentLocation.value?.location.takeUnless { viewModel.mapForecastOpening.value }
+
+    fun updateViews(location: Location? = visibleForecast()) {
         ensureResourceProvider()
         updateDarkMode(location)
         updateContentViews(location = location)
         if (isAdded && context != null) {
-            updatePreviewSubviews()
+            updatePreviewSubviews(location)
         }
     }
 
@@ -444,8 +449,7 @@ class HomeFragment : MainModuleFragment() {
         }
     }
 
-    private fun updatePreviewSubviews() {
-        val location = viewModel.currentLocation.value?.location
+    private fun updatePreviewSubviews(location: Location? = visibleForecast()) {
         val daylight = WeatherViewController.isDaylight(location)
         val backgroundWeatherKind = if (SettingsManager.getInstance(requireContext()).mainScreenBackgroundEnabled) {
             WeatherViewController.getWeatherKind(location)
@@ -481,7 +485,7 @@ class HomeFragment : MainModuleFragment() {
                 binding.emptyText.visibility = if (isRefreshing) {
                     View.GONE
                 } else {
-                    viewModel.currentLocation.value?.location.let { loc ->
+                    visibleForecast().let { loc ->
                         if (loc == null) {
                             View.GONE
                         } else if (loc.weather == null) {

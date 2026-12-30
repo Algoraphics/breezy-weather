@@ -109,6 +109,8 @@ class MainActivityViewModel @Inject constructor(
 
     private val _locationListLoading = MutableStateFlow(false)
     val locationListLoading = _locationListLoading.asStateFlow()
+    private val _mapForecastOpening = MutableStateFlow(false)
+    val mapForecastOpening = _mapForecastOpening.asStateFlow()
 
     private val _loading = MutableStateFlow(false)
     val loading = _loading.asStateFlow()
@@ -794,6 +796,7 @@ class MainActivityViewModel @Inject constructor(
                 return@launch
             }
 
+            _mapForecastOpening.value = true
             _locationListLoading.value = true
             try {
                 val location = resolveForecastPoint(context, point)
@@ -836,6 +839,7 @@ class MainActivityViewModel @Inject constructor(
             } catch (_: Exception) {
                 SnackbarHelper.showSnackbar(context.getString(R.string.rainshine_map_unavailable))
             } finally {
+                _mapForecastOpening.value = false
                 _locationListLoading.value = false
                 mapPinMutex.unlock()
             }
