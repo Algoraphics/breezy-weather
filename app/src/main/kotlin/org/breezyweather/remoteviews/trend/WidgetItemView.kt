@@ -18,6 +18,7 @@ package org.breezyweather.remoteviews.trend
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
@@ -29,6 +30,7 @@ import org.breezyweather.R
 import org.breezyweather.common.extensions.dpToPx
 import org.breezyweather.common.extensions.getTypefaceFromTextAppearance
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
+import org.breezyweather.ui.common.widgets.trend.item.ForecastOverviewRows
 
 /**
  * Widget item view.
@@ -46,7 +48,7 @@ class WidgetItemView @JvmOverloads constructor(
     private var mTitleText: String? = null
     private var mSubtitleText: String? = null
     private var mTopIconDrawable: Drawable? = null
-    private var mBottomIconDrawable: Drawable? = null
+    private val overviewRows = ForecastOverviewRows(context, compact = true)
 
     @ColorInt
     private var mContentColor = 0
@@ -58,25 +60,23 @@ class WidgetItemView @JvmOverloads constructor(
     private var mTopIconLeft = 0f
     private var mTopIconTop = 0f
     private var mTrendViewTop = 0f
-    private var mBottomIconLeft = 0f
-    private var mBottomIconTop = 0f
     val iconSize: Int
 
     init {
         setWillNotDraw(false)
-        trendItemView = PolylineAndHistogramView(getContext())
+        trendItemView = PolylineAndHistogramView(getContext(), hasTopPolylineLabel = true)
         addView(trendItemView)
         mTitleTextPaint = Paint().apply {
             isAntiAlias = true
             textAlign = Paint.Align.CENTER
             typeface = getContext().getTypefaceFromTextAppearance(R.style.title_text)
-            textSize = getContext().resources.getDimensionPixelSize(R.dimen.title_text_size).toFloat()
+            textSize = getContext().dpToPx(12f)
         }
         mSubtitleTextPaint = Paint().apply {
             isAntiAlias = true
             textAlign = Paint.Align.CENTER
             typeface = getContext().getTypefaceFromTextAppearance(R.style.content_text)
-            textSize = getContext().resources.getDimensionPixelSize(R.dimen.content_text_size).toFloat()
+            textSize = getContext().dpToPx(10f)
         }
         setColor(true)
         iconSize = getContext().dpToPx(ICON_SIZE_DIP.toFloat()).toInt()
@@ -105,40 +105,25 @@ class WidgetItemView @JvmOverloads constructor(
             height += textMargin
         }
 
-        // top icon.
-        // TODO: Shouldn’t we let some space here regardless of whether there is an icon?
-        // Known issue when icon is missing, line is shifted to the top, but maybe that's not this class
-        if (mTopIconDrawable != null) {
-            height += iconMargin
-            mTopIconLeft = (mWidth - iconSize) / 2f
-            mTopIconTop = height
-            height += iconSize.toFloat()
-            height += iconMargin
-        }
+        // Keep the row aligned across all columns, even without a weather icon.
+        height += iconMargin
+        mTopIconLeft = (mWidth - iconSize) / 2f
+        mTopIconTop = height
+        height += iconSize + iconMargin
+        height = overviewRows.measureTop(height)
 
-        // trend item view.
+        // Match the daily and hourly plotted temperature heights.
         mTrendViewTop = height
-        val trendViewHeight = if (mBottomIconDrawable == null) {
-            context.dpToPx(TREND_VIEW_HEIGHT_DIP_1X.toFloat()).toInt()
-        } else {
-            context.dpToPx(TREND_VIEW_HEIGHT_DIP_2X.toFloat()).toInt()
-        }
+        val trendViewHeight = context.dpToPx(TREND_VIEW_HEIGHT_DIP.toFloat()).toInt()
         trendItemView.measure(
             MeasureSpec.makeMeasureSpec(mWidth.toInt(), MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(trendViewHeight, MeasureSpec.EXACTLY)
         )
-        height += trendItemView.measuredHeight.toFloat()
-
-        // bottom icon.
-        if (mBottomIconDrawable != null) {
-            height += iconMargin
-            mBottomIconLeft = (mWidth - iconSize) / 2f
-            mBottomIconTop = height
-            height += iconSize.toFloat()
-        }
-
-        // margin bottom.
-        height += context.dpToPx(MARGIN_VERTICAL_DIP.toFloat()).toInt().toFloat()
+        height += trendItemView.measuredHeight
+        val bottomMargin = context.dpToPx(MARGIN_VERTICAL_DIP.toFloat())
+        val rows = overviewRows.measureBottom(0, bottomMargin)
+        height += rows + bottomMargin
+        overviewRows.measureBottom(height.toInt(), bottomMargin)
         setMeasuredDimension(mWidth.toInt(), height.toInt())
     }
 
@@ -155,13 +140,13 @@ class WidgetItemView @JvmOverloads constructor(
         // week text.
         mTitleText?.let {
             mTitleTextPaint.color = mContentColor
-            canvas.drawText(it, measuredWidth / 2f, mTitleTextBaseLine, mTitleTextPaint)
+            drawFittedText(canvas, it, mTitleTextBaseLine, mTitleTextPaint)
         }
 
         // date text.
         mSubtitleText?.let {
             mSubtitleTextPaint.color = mSubtitleColor
-            canvas.drawText(it, measuredWidth / 2f, mSubtitleTextBaseLine, mSubtitleTextPaint)
+            drawFittedText(canvas, it, mSubtitleTextBaseLine, mSubtitleTextPaint)
         }
         var restoreCount: Int
 
@@ -173,13 +158,15 @@ class WidgetItemView @JvmOverloads constructor(
             canvas.restoreToCount(restoreCount)
         }
 
-        // night icon.
-        mBottomIconDrawable?.let {
-            restoreCount = canvas.save()
-            canvas.translate(mBottomIconLeft, mBottomIconTop)
-            it.draw(canvas)
-            canvas.restoreToCount(restoreCount)
-        }
+        overviewRows.draw(canvas, measuredWidth, mContentColor)
+    }
+
+    private fun drawFittedText(canvas: Canvas, value: String, baseline: Float, paint: Paint) {
+        val available = (measuredWidth - context.dpToPx(2f)).coerceAtLeast(1f)
+        val width = paint.measureText(value)
+        paint.textScaleX = if (width > available) available / width else 1f
+        canvas.drawText(value, measuredWidth / 2f, baseline, paint)
+        paint.textScaleX = 1f
     }
 
     fun setColor(daytime: Boolean) {
@@ -219,21 +206,16 @@ class WidgetItemView @JvmOverloads constructor(
         }
     }
 
-    fun setBottomIconDrawable(d: Drawable?) {
-        mBottomIconDrawable = d
-        if (d != null) {
-            d.setVisible(true, true)
-            d.callback = this
-            d.setBounds(0, 0, iconSize, iconSize)
-        }
+    fun setForecastOverview(amount: String, chance: String, speed: String, arrow: Drawable?,
+        gust: String? = null, gustColor: Int = Color.TRANSPARENT) {
+        overviewRows.set(amount, chance, speed, arrow, gust, gustColor)
     }
 
     companion object {
-        const val ICON_SIZE_DIP = 32
-        const val TREND_VIEW_HEIGHT_DIP_1X = 96
-        const val TREND_VIEW_HEIGHT_DIP_2X = 108
-        const val TEXT_MARGIN_DIP = 2
-        const val ICON_MARGIN_DIP = 4
-        const val MARGIN_VERTICAL_DIP = 8
+        const val ICON_SIZE_DIP = 24
+        const val TREND_VIEW_HEIGHT_DIP = 96
+        const val TEXT_MARGIN_DIP = 1
+        const val ICON_MARGIN_DIP = 2
+        const val MARGIN_VERTICAL_DIP = 4
     }
 }

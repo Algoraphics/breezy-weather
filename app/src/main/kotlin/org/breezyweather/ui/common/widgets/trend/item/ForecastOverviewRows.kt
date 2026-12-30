@@ -17,13 +17,13 @@ import org.breezyweather.common.extensions.getTypefaceFromTextAppearance
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-internal class ForecastOverviewRows(private val context: Context) {
-    private val paint = textPaint(context)
-    private val gustPaint = makeGustPaint(context)
-    private val gustHeight = measureGustHeight(context)
-    private val gustPaddingHorizontal = context.dpToPx(6f)
-    private val gap = context.dpToPx(2f)
-    private val arrowSize = context.dpToPx(16f).toInt()
+internal class ForecastOverviewRows(private val context: Context, compact: Boolean = false) {
+    private val paint = textPaint(context, compact)
+    private val gustPaint = makeGustPaint(context, compact)
+    private val gustHeight = measureGustHeight(context, compact)
+    private val gustPaddingHorizontal = context.dpToPx(if (compact) 4f else 6f)
+    private val gap = context.dpToPx(if (compact) 1f else 2f)
+    private val arrowSize = context.dpToPx(if (compact) 13f else 16f).toInt()
     private var enabled = false
     private var amount = ""
     private var chance = ""
@@ -39,18 +39,18 @@ internal class ForecastOverviewRows(private val context: Context) {
 
     companion object {
         private const val BOTTOM_PADDING_REDUCTION_DP = 3f
-        private fun textPaint(context: Context) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private fun textPaint(context: Context, compact: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            textSize = (context.dpToPx(12f) * context.fontScaleToApply).toFloat()
+            textSize = (context.dpToPx(if (compact) 10f else 12f) * context.fontScaleToApply).toFloat()
             typeface = context.getTypefaceFromTextAppearance(R.style.content_text)
         }
 
-        private fun makeGustPaint(context: Context) = textPaint(context).apply {
-            textSize = (context.dpToPx(10f) * context.fontScaleToApply).toFloat()
+        private fun makeGustPaint(context: Context, compact: Boolean = false) = textPaint(context, compact).apply {
+            textSize = (context.dpToPx(if (compact) 9f else 10f) * context.fontScaleToApply).toFloat()
         }
 
-        private fun measureGustHeight(context: Context): Float {
-            val metrics = makeGustPaint(context).fontMetrics
+        private fun measureGustHeight(context: Context, compact: Boolean = false): Float {
+            val metrics = makeGustPaint(context, compact).fontMetrics
             return metrics.bottom - metrics.top + 2 * context.dpToPx(2f)
         }
 

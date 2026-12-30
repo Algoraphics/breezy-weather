@@ -27,15 +27,26 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.WorkerThread
+import androidx.appcompat.content.res.AppCompatResources
+import org.breezyweather.common.extensions.formatValue
+import org.breezyweather.domain.weather.model.drawableArrow
+import org.breezyweather.domain.weather.model.getColor
+import org.breezyweather.domain.weather.model.getGustsColor
+import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import breezyweather.domain.location.model.Location
+import breezyweather.domain.weather.model.Wind
+import org.breezyweather.domain.weather.model.averageWind
+import org.breezyweather.domain.weather.model.fullDayPrecipitation
+import org.breezyweather.domain.weather.model.hasCompletePrecipitation
+import org.breezyweather.domain.weather.model.fullDayWind
+import org.breezyweather.domain.weather.model.peakReportedGust
 import org.breezyweather.R
 import org.breezyweather.background.receiver.widget.WidgetTrendDailyProvider
 import org.breezyweather.common.extensions.formatMeasure
 import org.breezyweather.common.extensions.formatPercent
-import org.breezyweather.common.extensions.getCalendarMonth
 import org.breezyweather.common.extensions.getFormattedShortDayAndMonth
 import org.breezyweather.common.extensions.getTabletListAdaptiveWidth
 import org.breezyweather.common.utils.helpers.AsyncHelper
@@ -51,9 +62,7 @@ import org.breezyweather.ui.theme.resource.ResourceHelper
 import org.breezyweather.ui.theme.resource.ResourcesProviderFactory
 import org.breezyweather.ui.theme.weatherView.WeatherViewController
 import org.breezyweather.unit.formatting.UnitWidth
-import java.util.Date
 import kotlin.math.max
-import kotlin.math.min
 
 object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
 
@@ -98,9 +107,8 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
     ): View? {
         val weather = location?.weather ?: return null
         val provider = ResourcesProviderFactory.newInstance
-        val itemCount = min(5, weather.dailyForecastStartingToday.size)
-        var highestTemperature: Float? = null
-        var lowestTemperature: Float? = null
+        val forecast = weather.dailyForecastStartingToday.take(7)
+        val itemCount = forecast.size
         val minimalIcon = SettingsManager.getInstance(context).isWidgetUsingMonochromeIcons
         val temperatureUnit = SettingsManager.getInstance(context).getTemperatureUnit(context)
         val lightTheme = color.isLightThemed
@@ -110,7 +118,7 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         run {
             var i = 0
             while (i < daytimeTemperatures.size) {
-                daytimeTemperatures[i] = weather.dailyForecastStartingToday.getOrNull(i / 2)?.day?.temperature
+                daytimeTemperatures[i] = forecast.getOrNull(i / 2)?.day?.temperature
                     ?.temperature?.value?.toFloat()
                 i += 2
             }
@@ -131,7 +139,7 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         run {
             var i = 0
             while (i < nighttimeTemperatures.size) {
-                nighttimeTemperatures[i] = weather.dailyForecastStartingToday.getOrNull(i / 2)?.night?.temperature
+                nighttimeTemperatures[i] = forecast.getOrNull(i / 2)?.night?.temperature
                     ?.temperature?.value?.toFloat()
                 i += 2
             }
@@ -148,47 +156,16 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             }
         }
 
-        weather.normals.getOrElse(Date().getCalendarMonth(location)) { null }?.let { normals ->
-            highestTemperature = normals.daytimeTemperature?.value?.toFloat()
-            lowestTemperature = normals.nighttimeTemperature?.value?.toFloat()
-        }
-
-        for (i in 0 until itemCount) {
-            weather.dailyForecast[i].day?.temperature?.temperature?.value?.let {
-                if (highestTemperature == null || it > highestTemperature) {
-                    highestTemperature = it.toFloat()
-                }
-            }
-            weather.dailyForecast[i].night?.temperature?.temperature?.value?.let {
-                if (lowestTemperature == null || it < lowestTemperature) {
-                    lowestTemperature = it.toFloat()
-                }
-            }
-        }
+        val actualTemperatures = (daytimeTemperatures + nighttimeTemperatures).filterNotNull()
+        val highestTemperature = actualTemperatures.maxOrNull()
+        val lowestTemperature = actualTemperatures.minOrNull()
 
         val drawableView = LayoutInflater.from(context)
             .inflate(R.layout.widget_trend_daily, null, false)
-        weather.normals.getOrElse(Date().getCalendarMonth(location)) { null }?.let { normals ->
-            if (normals.daytimeTemperature != null &&
-                normals.nighttimeTemperature != null &&
-                highestTemperature != null &&
-                lowestTemperature != null
-            ) {
-                val trendParent = drawableView.findViewById<TrendLinearLayout>(R.id.widget_trend_daily)
-                trendParent.setData(
-                    arrayOf(
-                        normals.daytimeTemperature!!.value.toFloat(),
-                        normals.nighttimeTemperature!!.value.toFloat()
-                    ),
-                    highestTemperature,
-                    lowestTemperature,
-                    temperatureUnit,
-                    true
-                )
-                trendParent.setColor(lightTheme)
-                trendParent.setKeyLineVisibility(SettingsManager.getInstance(context).isTrendHorizontalLinesEnabled)
-            }
-        }
+        val trendParent = drawableView.findViewById<TrendLinearLayout>(R.id.widget_trend_daily)
+        trendParent.setForecastGrid(forecastTemperatureGrid(lowestTemperature, highestTemperature, temperatureUnit),
+            highestTemperature, lowestTemperature)
+        trendParent.setColor(lightTheme)
 
         val colors = ThemeManager.getInstance(context).weatherThemeDelegate.getThemeColors(
             context,
@@ -200,10 +177,16 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             drawableView.findViewById(R.id.widget_trend_daily_item_2),
             drawableView.findViewById(R.id.widget_trend_daily_item_3),
             drawableView.findViewById(R.id.widget_trend_daily_item_4),
-            drawableView.findViewById(R.id.widget_trend_daily_item_5)
+            drawableView.findViewById(R.id.widget_trend_daily_item_5),
+            drawableView.findViewById(R.id.widget_trend_daily_item_6),
+            drawableView.findViewById(R.id.widget_trend_daily_item_7)
         )
         widgetItemViews.forEachIndexed { i, widgetItemView ->
-            weather.dailyForecastStartingToday.getOrNull(i)?.let { daily ->
+            widgetItemView.setTitleText("—")
+            widgetItemView.setSubtitleText("—")
+            widgetItemView.setColor(lightTheme)
+            widgetItemView.setForecastOverview("—", "—", "—", null)
+            forecast.getOrNull(i)?.let { daily ->
                 widgetItemView.setTitleText(
                     if (daily.isToday(location)) {
                         context.getString(R.string.daily_today_short)
@@ -214,9 +197,9 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                 widgetItemView.setSubtitleText(
                     daily.date.getFormattedShortDayAndMonth(location, context)
                 )
-                daily.day?.weatherCode?.let {
+                (daily.day?.weatherCode ?: daily.night?.weatherCode)?.let {
                     widgetItemView.setTopIconDrawable(
-                        ResourceHelper.getWidgetNotificationIcon(provider, it, true, minimalIcon, lightTheme)
+                        ResourceHelper.getWidgetNotificationIcon(provider, it, daily.day?.weatherCode != null, minimalIcon, lightTheme)
                     )
                 }
                 val daytimePrecipitationProbability = daily.day?.precipitationProbability?.total
@@ -240,10 +223,10 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                     ),
                     highestTemperature,
                     lowestTemperature,
-                    p?.takeIf { it.value > 0 }?.inPercent?.toFloat(),
-                    p?.takeIf { it.value > 0 }?.formatPercent(context, UnitWidth.NARROW),
-                    100f,
-                    0f
+                    null,
+                    null,
+                    null,
+                    null
                 )
                 widgetItemView.trendItemView.setLineColors(
                     colors[1],
@@ -276,12 +259,25 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                     )
                 )
                 widgetItemView.trendItemView.setHistogramAlpha(if (lightTheme) 0.2f else 0.5f)
-                daily.night?.weatherCode?.let {
-                    widgetItemView.setBottomIconDrawable(
-                        ResourceHelper.getWidgetNotificationIcon(provider, it, false, minimalIcon, lightTheme)
-                    )
+                val amount = daily.fullDayPrecipitation?.formatMeasure(
+                    context, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
+                )?.let { if (daily.hasCompletePrecipitation) it else "$it+" } ?: "—"
+                val chance = p?.formatPercent(context, UnitWidth.NARROW) ?: "—"
+                val average = daily.averageWind(weather.hourlyForecast, location.timeZone)
+                val speed = average?.wind?.speed?.formatMeasure(
+                    context, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
+                )?.let { if (average?.isPartial == true) "~$it" else it } ?: "—"
+                val arrow = average?.wind?.drawableArrow?.let {
+                    AppCompatResources.getDrawable(context, it)?.mutate()?.apply {
+                        setTint(average?.wind?.takeIf { wind -> wind.speed != null }?.getColor(context)
+                            ?: ContextCompat.getColor(context, if (lightTheme) R.color.colorTextDark else R.color.colorTextLight))
+                    }
                 }
-                widgetItemView.setColor(lightTheme)
+                val sustained = average?.wind?.speed ?: daily.fullDayWind?.speed
+                val gust = daily.peakReportedGust(weather.hourlyForecast, location.timeZone)
+                    ?.takeIf { sustained != null && it > sustained }
+                widgetItemView.setForecastOverview(amount, chance, speed, arrow,
+                    gust?.formatValue(context), gust?.let { Wind(gusts = it).getGustsColor(context) } ?: Color.TRANSPARENT)
             }
         }
         return drawableView
@@ -309,10 +305,12 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             drawableView.findViewById(R.id.widget_trend_daily_item_2),
             drawableView.findViewById(R.id.widget_trend_daily_item_3),
             drawableView.findViewById(R.id.widget_trend_daily_item_4),
-            drawableView.findViewById(R.id.widget_trend_daily_item_5)
+            drawableView.findViewById(R.id.widget_trend_daily_item_5),
+            drawableView.findViewById(R.id.widget_trend_daily_item_6),
+            drawableView.findViewById(R.id.widget_trend_daily_item_7)
         )
         for (i in widgetItemViews) {
-            i.setSize(width / 5f)
+            i.setSize(width / 7f)
         }
         drawableView.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),

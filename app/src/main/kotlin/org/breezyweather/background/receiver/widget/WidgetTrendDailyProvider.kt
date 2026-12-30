@@ -57,7 +57,7 @@ class WidgetTrendDailyProvider : AppWidgetProvider() {
                         weather = weatherRepository.getWeatherByLocationId(
                             location.formattedId,
                             withDaily = true,
-                            withHourly = false,
+                            withHourly = true,
                             withMinutely = false,
                             withAlerts = false,
                             withNormals = true // Threshold lines
