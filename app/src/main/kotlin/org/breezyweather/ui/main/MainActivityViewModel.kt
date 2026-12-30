@@ -21,6 +21,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import breezyweather.data.location.LocationRepository
@@ -42,6 +43,7 @@ import org.breezyweather.common.extensions.launchIO
 import org.breezyweather.common.source.RefreshError
 import org.breezyweather.common.utils.helpers.SnackbarHelper
 import org.breezyweather.domain.location.model.applyPreferredForecastSource
+import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.location.model.isCloseTo
 import org.breezyweather.domain.settings.CurrentLocationStore
 import org.breezyweather.domain.settings.SettingsManager
@@ -542,14 +544,9 @@ class MainActivityViewModel @Inject constructor(
         exactPoint: Boolean = false,
     ) {
         val location = Location(latitude = latitude, longitude = longitude)
-        val duplicate = validLocationList.value.any {
-            if (exactPoint) {
-                kotlin.math.abs(it.latitude - latitude) < 0.00001 &&
-                    kotlin.math.abs(it.longitude - longitude) < 0.00001
-            } else {
-                it.isCloseTo(location)
-            }
-        }
+        if (exactPoint && jumpToExistingMapLocation(context, latitude, longitude)) return
+
+        val duplicate = !exactPoint && validLocationList.value.any { it.isCloseTo(location) }
         if (duplicate) {
             SnackbarHelper.showSnackbar(context.getString(R.string.location_message_already_exists))
         } else {
@@ -570,12 +567,23 @@ class MainActivityViewModel @Inject constructor(
                             configuredLocation
                         }
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                            val added = addLocation(readyLocation)
-                            SnackbarHelper.showSnackbar(
-                                context.getString(
-                                    if (added) R.string.location_message_added else R.string.location_message_already_exists
-                                )
-                            )
+                            // Recheck after geocoding in case a matching favorite was added meanwhile.
+                            if (!exactPoint || !jumpToExistingMapLocation(context, latitude, longitude)) {
+                                val added = addLocation(readyLocation)
+                                if (!added && exactPoint) {
+                                    validLocationList.value.firstOrNull { it.formattedId == readyLocation.formattedId }?.let {
+                                        setLocation(it.formattedId)
+                                        Toast.makeText(context, context.getString(R.string.rainshine_opened_saved_location,
+                                            it.getPlace(context)), Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    SnackbarHelper.showSnackbar(
+                                        context.getString(
+                                            if (added) R.string.location_message_added else R.string.location_message_already_exists
+                                        )
+                                    )
+                                }
+                            }
                         }
                     } else if (exactPoint) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -593,6 +601,22 @@ class MainActivityViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    // Map taps are imprecise, so recognize the nearest fixed favorite within
+    // roughly one city block, without merging all points in the same city.
+    // A moving current-position item is not a saved fixed point.
+    private fun jumpToExistingMapLocation(context: Context, latitude: Double, longitude: Double): Boolean {
+        val point = LatLng(latitude, longitude)
+        val match = validLocationList.value.asSequence()
+            .filter { !it.isCurrentPosition && it.isUsable }
+            .map { it to SphericalUtil.computeDistanceBetween(point, LatLng(it.latitude, it.longitude)) }
+            .filter { it.second <= 100.0 }
+            .minByOrNull { it.second }?.first ?: return false
+        setLocation(match.formattedId)
+        Toast.makeText(context, context.getString(R.string.rainshine_opened_saved_location,
+            match.getPlace(context)), Toast.LENGTH_SHORT).show()
+        return true
     }
 
     fun swapLocations(from: Int, to: Int) {
