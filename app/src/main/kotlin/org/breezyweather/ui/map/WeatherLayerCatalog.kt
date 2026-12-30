@@ -39,7 +39,11 @@ internal data class WeatherMapFrame(
     val opacity: Float = 0.7f,
     val maxZoom: Float = 8f,
     val timelineMillis: Long? = timeMillis,
-)
+    val regionalTemperature: RegionalTemperatureImage? = null,
+) {
+    val renderKey: String
+        get() = regionalTemperature?.let { "rrfs-bay:${it.version}:$timeMillis" } ?: tileUrl
+}
 
 internal data class WeatherServiceLayer(
     val name: String,

@@ -28,12 +28,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.breezyweather.R
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.PropertyFactory.rasterFadeDuration
 import org.maplibre.android.style.layers.PropertyFactory.rasterOpacity
 import org.maplibre.android.style.layers.PropertyFactory.rasterResampling
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.ImageSource
 import org.maplibre.android.style.sources.RasterSource
 import org.maplibre.android.style.sources.TileSet
 import kotlin.math.roundToInt
@@ -81,6 +83,8 @@ internal class WeatherLayerPanel(
     private var unavailable = false
     private var failureDetail: String? = null
     private var inCoverage = true
+    private var insideBayGrid = false
+    private var requestedBayGrid = false
     private var dragging = false
     private var scrubQueued = false
     private var lastScrubRender = 0L
@@ -198,6 +202,7 @@ internal class WeatherLayerPanel(
             dragging = false
             cancelScrub()
             selectFrame(index, byUser = true)
+            if (needsTemperatureRegionChange()) loadFrames(keepExisting = true)
         }
         root.addView(timeline, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
         root.addView(menu, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.END))
@@ -260,12 +265,17 @@ internal class WeatherLayerPanel(
         }
     }
 
-    fun updateCoverage(point: LatLng) {
+    fun updateCoverage(point: LatLng, viewport: LatLngBounds) {
         val covered = point.latitude in WeatherLayerCatalog.SOUTH.toDouble()..WeatherLayerCatalog.NORTH.toDouble() &&
             point.longitude in WeatherLayerCatalog.WEST.toDouble()..WeatherLayerCatalog.EAST.toDouble()
         if (covered != inCoverage) {
             inCoverage = covered
             updateStatus()
+        }
+        val bayGrid = BayAreaTemperature.covers(viewport)
+        if (bayGrid != insideBayGrid) {
+            insideBayGrid = bayGrid
+            if (selected == WeatherOverlay.TEMP && !dragging) loadFrames(keepExisting = true)
         }
     }
 
@@ -366,7 +376,9 @@ internal class WeatherLayerPanel(
 
     private fun resumeOverlay() {
         if (!active() || selected == WeatherOverlay.NONE || loading) return
-        if (frames.isEmpty() || (followNow && System.currentTimeMillis() - loadedAt > refreshInterval())) {
+        if (frames.isEmpty() || needsTemperatureRegionChange() ||
+            (followNow && System.currentTimeMillis() - loadedAt > refreshInterval())
+        ) {
             loadFrames(keepExisting = true)
         } else {
             renderFrame()
@@ -398,12 +410,16 @@ internal class WeatherLayerPanel(
         if (overlay != WeatherOverlay.NONE) loadFrames(keepExisting = false)
     }
 
+    private fun needsTemperatureRegionChange() = selected == WeatherOverlay.TEMP && requestedBayGrid != insideBayGrid
+
     private fun loadFrames(keepExisting: Boolean) {
         if (selected == WeatherOverlay.NONE || !active()) return
         val generation = ++loadGeneration
         loadJob?.cancel()
         handler.removeCallbacks(refresh)
         val requested = selected
+        val useBayGrid = requested == WeatherOverlay.TEMP && insideBayGrid
+        requestedBayGrid = useBayGrid
         val previousTime = frames.getOrNull(frameIndex)?.timeMillis
         if (!keepExisting) frames = emptyList()
         loading = true
@@ -413,7 +429,9 @@ internal class WeatherLayerPanel(
         loadJob = scope.launch {
             var errorDetail: String? = null
             val result = try {
-                WeatherLayerCatalog.frames(requested, System.currentTimeMillis())
+                val now = System.currentTimeMillis()
+                val regional = if (useBayGrid) BayAreaTemperature.frames(activity.applicationContext, now) else emptyList()
+                regional.ifEmpty { WeatherLayerCatalog.frames(requested, now) }
             } catch (_: CancellationException) {
                 return@launch
             } catch (e: Exception) {
@@ -505,7 +523,7 @@ internal class WeatherLayerPanel(
             clearRendered()
             return
         }
-        if (displayed?.frame?.tileUrl == frame.tileUrl) {
+        if (displayed?.frame?.renderKey == frame.renderKey) {
             discardPending(ready)
             updateStatus()
             return
@@ -514,18 +532,26 @@ internal class WeatherLayerPanel(
         val buffer = RasterBuffer(frame, ++serial)
         pending = buffer
         runCatching {
-            val tiles = TileSet("2.2.0", frame.tileUrl).apply {
-                attribution = frame.source
-                if (selected != WeatherOverlay.TEMP) {
-                    setBounds(
-                        WeatherLayerCatalog.WEST, WeatherLayerCatalog.SOUTH,
-                        WeatherLayerCatalog.EAST, WeatherLayerCatalog.NORTH
-                    )
+            val image = frame.regionalTemperature
+            if (image != null) {
+                ready.addSource(ImageSource(buffer.sourceId, image.area, image.pixels))
+                // A local image has no tile-download callback. Promotion still
+                // waits for MapLibre to finish drawing the candidate.
+                buffer.tileDataSeen = true
+            } else {
+                val tiles = TileSet("2.2.0", frame.tileUrl).apply {
+                    attribution = frame.source
+                    if (selected != WeatherOverlay.TEMP) {
+                        setBounds(
+                            WeatherLayerCatalog.WEST, WeatherLayerCatalog.SOUTH,
+                            WeatherLayerCatalog.EAST, WeatherLayerCatalog.NORTH
+                        )
+                    }
+                    setMinZoom(0f)
+                    setMaxZoom(frame.maxZoom)
                 }
-                setMinZoom(0f)
-                setMaxZoom(frame.maxZoom)
+                ready.addSource(RasterSource(buffer.sourceId, tiles, 256))
             }
-            ready.addSource(RasterSource(buffer.sourceId, tiles, 256))
             // A tiny nonzero opacity keeps tile loading active. The candidate
             // sits behind the current overlay, so there is no blank transition.
             val layer = RasterLayer(buffer.layerId, buffer.sourceId)
@@ -545,7 +571,7 @@ internal class WeatherLayerPanel(
                     // Keep the last good frame on timeout or tile error. If
                     // the user moved on, try that latest request next instead.
                     discardPending(ready)
-                    if (frames.getOrNull(frameIndex)?.tileUrl != frame.tileUrl) renderFrame()
+                    if (frames.getOrNull(frameIndex)?.renderKey != frame.renderKey) renderFrame()
                     else {
                         unavailable = true
                         failureDetail = "Weather tiles did not finish loading"
