@@ -18,7 +18,8 @@ button{font:600 15px system-ui;border:0;cursor:pointer;-webkit-tap-highlight-col
 #layers{right:12px}
 #tileError{position:absolute;z-index:1000;left:50%;top:calc(var(--rainshine-top-inset) + 68px);transform:translateX(-50%);padding:9px;color:white;background:#1a2a3b;border-radius:10px;font-size:12px;display:none;max-width:80%;text-align:center;pointer-events:none}
 #selectedElevation{position:absolute;z-index:900;left:12px;bottom:calc(var(--rainshine-bottom-inset) + 20px);padding:5px 9px;border-radius:14px;background:rgba(32,52,67,.91);color:#eef6fc;font-size:12px;pointer-events:none;display:none}
-.leaflet-container .leaflet-control-attribution{font:10px/1.3 system-ui,sans-serif;background:transparent;color:#222;padding:1px 4px;text-shadow:-1px -1px 1px white,1px -1px 1px white,-1px 1px 1px white,1px 1px 1px white}
+.leaflet-bottom{bottom:var(--rainshine-credit-inset)}
+.leaflet-container .leaflet-control-attribution{font:10px/1.2 system-ui,sans-serif;background:transparent;color:#222;padding:0 3px;text-shadow:-1px -1px 1px white,1px -1px 1px white,-1px 1px 1px white,1px 1px 1px white}
 .leaflet-container .leaflet-control-attribution a{color:#222;text-decoration:underline}
 .rainshine-use-popup .leaflet-popup-content-wrapper{background:#fff;color:#000;border-radius:20px;padding:0;box-shadow:0 2px 9px rgba(0,0,0,.28)}
 .rainshine-use-popup .leaflet-popup-content{margin:0;width:auto!important}
@@ -41,7 +42,7 @@ const map = L.map('map',{minZoom:2,maxZoom:18,worldCopyJump:true,zoomControl:fal
 // Remove redundant Leaflet link; required live basemap credits remain readable and linked.
 map.attributionControl.setPrefix(false);
 const topo = L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:18,attribution:'USGS National Map'});
-const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'});
+const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
 let activeTile=street;
 try{if(localStorage.getItem('rainshine.map.layer')==='topo')activeTile=topo}catch(_){}
 const layers=document.getElementById('layers'), elevation=document.getElementById('selectedElevation'), err=document.getElementById('tileError');

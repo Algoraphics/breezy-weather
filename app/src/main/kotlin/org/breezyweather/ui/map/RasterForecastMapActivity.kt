@@ -108,8 +108,7 @@ class RasterForecastMapActivity : Activity() {
             }
             creditInsetPx = maxOf(
                 tappableBottom,
-                insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom,
-                bars.bottom / 2
+                insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom
             )
             applyMapTopInset(view)
             insets

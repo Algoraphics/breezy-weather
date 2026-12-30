@@ -168,7 +168,8 @@ internal class ForecastMapPanel(
             textSize = 10f
             setTextColor(Color.DKGRAY)
             setLinkTextColor(Color.DKGRAY)
-            setPadding(dp(4), dp(2), dp(4), dp(2))
+            includeFontPadding = false
+            setPadding(dp(3), 0, dp(3), 0)
             // Transparent credits with a light text halo for busy terrain.
             setBackgroundColor(Color.TRANSPARENT)
             setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.WHITE)
@@ -221,7 +222,7 @@ internal class ForecastMapPanel(
             val cutoutBottom = insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom
             tappableNavBottom = tappableBottom
             if (!embedded || ownsSystemBarStyle) applyWindowStyle()
-            creditInset = maxOf(tappableBottom, cutoutBottom, bottomInset / 2)
+            creditInset = maxOf(tappableBottom, cutoutBottom)
             updateControlsInsets()
             insets
         }
@@ -272,14 +273,14 @@ internal class ForecastMapPanel(
         val usingTopo = topo
         error.visibility = View.GONE
         layers.setText(if (usingTopo) R.string.rainshine_map_topo else R.string.rainshine_map_street)
-        val credits = if (usingTopo) "USGS National Map" else "© OpenStreetMap contributors · OpenMapTiles"
+        val credits = if (usingTopo) "USGS National Map" else "© OpenMapTiles · OpenStreetMap"
         attribution.text = SpannableString(credits).apply {
             if (usingTopo) {
                 setSpan(URLSpan("https://www.usgs.gov/programs/national-geospatial-program/national-map"), 0, length, 0)
             } else {
                 val separator = credits.indexOf(" · ")
-                setSpan(URLSpan("https://www.openstreetmap.org/copyright"), 0, separator, 0)
-                setSpan(URLSpan("https://openmaptiles.org/"), separator + 3, length, 0)
+                setSpan(URLSpan("https://openmaptiles.org/"), 0, separator, 0)
+                setSpan(URLSpan("https://www.openstreetmap.org/copyright"), separator + 3, length, 0)
             }
         }
         val style = if (usingTopo) "asset://rainshine-topo-style.json"
@@ -372,9 +373,9 @@ internal class ForecastMapPanel(
                 bottomMargin = bottomInset + dp(offset)
             }
         }
-        // Credits can sit lower in gesture mode, but stay clear of three-button navigation.
+        // At the physical bottom in gesture mode; keep links outside tappable system controls.
         attribution.layoutParams = (attribution.layoutParams as FrameLayout.LayoutParams).apply {
-            bottomMargin = creditInset + dp(3)
+            bottomMargin = creditInset + dp(1)
         }
         updateAnchoredViews()
     }
