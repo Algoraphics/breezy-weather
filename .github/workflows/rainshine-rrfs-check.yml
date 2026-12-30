@@ -1,0 +1,75 @@
+name: Rainshine RRFS grid verification
+on:
+  push:
+    branches: [rainshine-verify-rrfs]
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  sample:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Sample the Bay Area temperature grid
+        run: |
+          python3 - <<'PY' | tee "$RUNNER_TEMP/rrfs.log"
+          import datetime as dt
+          import json
+          import math
+          import urllib.parse
+          import urllib.request
+
+          latitudes = [37.77 - 0.027 * i for i in range(-6, 7)]
+          longitudes = [-122.42 + 0.034 * j for j in range(-6, 7)]
+          points = [(lat, lon) for lat in latitudes for lon in longitudes]
+          parameters = {
+              "latitude": ",".join(f"{lat:.3f}" for lat, _ in points),
+              "longitude": ",".join(f"{lon:.3f}" for _, lon in points),
+              "models": "ncep_rrfs_conus", "hourly": "temperature_2m",
+              "forecast_hours": 24, "past_hours": 3, "timeformat": "unixtime",
+              "timezone": "GMT", "cell_selection": "nearest", "elevation": "nan",
+          }
+          endpoint = "https://api.open-meteo.com/v1/gfs?" + urllib.parse.urlencode(parameters)
+          request = urllib.request.Request(endpoint, headers={"User-Agent": "Rainshine Weather (personal Android forecast map)"})
+          try:
+              with urllib.request.urlopen(request, timeout=22) as response:
+                  data = response.read(512_001)
+                  print(f"RRFS HTTP {response.status}; {len(data)} bytes", flush=True)
+          except urllib.error.HTTPError as error:
+              print(f"RRFS HTTP {error.code}: {error.read(250).decode(errors='replace')}", flush=True)
+              raise
+          rows = json.loads(data)
+          assert isinstance(rows, list) and len(rows) == len(points), f"Expected {len(points)} map samples"
+          times = rows[0]["hourly"]["time"]
+          assert all(row["hourly"]["time"] == times for row in rows)
+          now = dt.datetime.now(dt.timezone.utc).timestamp()
+          useful = 0
+          for target in (now, now + 12 * 3600):
+              i = min(range(len(times)), key=lambda index: abs(times[index] - target))
+              values = [row["hourly"]["temperature_2m"][i] for row in rows]
+              valid = [v for v in values if isinstance(v, (int, float)) and math.isfinite(v)]
+              assert len(valid) >= len(rows) * 0.9 and len(set(valid)) > 3
+              useful += 1
+              print(f"RRFS {len(valid)}/{len(rows)} visible samples; {min(valid):.1f} to {max(valid):.1f} C", flush=True)
+          print(f"RRFS {len(times)} forecast times, {useful} Bay Area slices verified", flush=True)
+          PY
+      - name: Report result
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          n=0
+          if [ -f "$RUNNER_TEMP/rrfs.log" ]; then
+            while IFS= read -r line; do
+              n=$((n+1))
+              summary="$(printf '%s' "$line" | cut -c1-135)"
+              gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success \
+                -f "context=rainshine/rrfs-detail-$n" -f "description=$summary"
+            done < <(head -n 12 "$RUNNER_TEMP/rrfs.log")
+          fi
+          state=failure
+          if [ "$JOB_STATUS" = success ]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f "state=$state" -f context=rainshine/rrfs-check \
+            -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
