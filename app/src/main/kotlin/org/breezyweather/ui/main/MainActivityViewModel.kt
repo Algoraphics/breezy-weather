@@ -45,7 +45,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
 import org.breezyweather.BuildConfig
 import org.breezyweather.R
@@ -101,7 +104,9 @@ class MainActivityViewModel @Inject constructor(
     private val _validLocationList = MutableStateFlow<List<Location>>(emptyList())
     val validLocationList = _validLocationList.asStateFlow()
     private val recentlyViewed = RecentLocations(application)
-    val recentLocations = recentlyViewed.locations
+    val recentLocations = combine(recentlyViewed.locations, validLocationList) { history, saved ->
+        if (saved.any { it.isCurrentPosition }) history else history.filterNot { it.isCurrentPosition }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _dialogChooseDebugLocationOpen = MutableStateFlow(false)
     val dialogChooseDebugLocationOpen = _dialogChooseDebugLocationOpen.asStateFlow()
@@ -515,7 +520,7 @@ class MainActivityViewModel @Inject constructor(
 
     fun openRecentLocation(context: Context, location: Location) {
         if (location.isCurrentPosition) {
-            jumpToCurrentLocation(context)
+            validLocationList.value.firstOrNull { it.isCurrentPosition }?.let { setLocation(it.formattedId) }
         } else {
             previewSearchLocation(location.applyPreferredForecastSource(context, sourceManager))
         }
