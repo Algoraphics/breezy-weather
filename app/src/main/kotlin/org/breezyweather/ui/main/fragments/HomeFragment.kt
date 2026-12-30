@@ -211,7 +211,7 @@ class HomeFragment : MainModuleFragment() {
         binding.forecastActions.actionCurrentForecastLocation.setOnClickListener {
             viewModel.jumpToCurrentLocation(requireContext())
         }
-        binding.forecastActions.actionForecastLocations.setOnClickListener { callback?.onManageIconClicked() }
+        binding.toolbar.setNavigationOnClickListener { callback?.onManageIconClicked() }
         binding.forecastActions.actionForecastMap.setOnClickListener { callback?.onForecastMapClicked() }
         binding.forecastActions.actionRainshineHistory.setOnClickListener {
             val location = visibleForecast()
@@ -222,7 +222,6 @@ class HomeFragment : MainModuleFragment() {
         binding.forecastActions.actionRainshineFavorite.setOnClickListener { viewModel.toggleCurrentFavorite() }
         for (action in listOf(
             binding.forecastActions.actionCurrentForecastLocation,
-            binding.forecastActions.actionForecastLocations,
             binding.forecastActions.actionForecastMap,
             binding.forecastActions.actionRainshineHistory
         )) {
@@ -387,8 +386,7 @@ class HomeFragment : MainModuleFragment() {
         val landscape = hasLandscapeActionColumn
         val forecastBottom = viewport.bottom - if (landscape) recycler.paddingBottom else 0
         val actionHeight = resources.getDimensionPixelSize(R.dimen.rainshine_forecast_action_height)
-        val desiredHeight = 5 * actionHeight
-        val minimumTop = binding.appBar.bottom - binding.toolbar.height
+        val desiredHeight = binding.forecastActions.forecastActionColumn.childCount * actionHeight
 
         val anchorToHeader = !landscape && (adapter?.itemCount ?: 0) > 0
         val header = if (anchorToHeader) recycler.layoutManager?.findViewByPosition(0) else null
@@ -406,7 +404,7 @@ class HomeFragment : MainModuleFragment() {
         val top = if (header == null) {
             forecastTop
         } else {
-            maxOf(minimumTop, minOf(viewport.top, bottom - desiredHeight))
+            maxOf(forecastTop, viewport.top)
         }
         val height = minOf(desiredHeight, bottom - top)
         actions.visibility = if (bottom > forecastTop && height >= actionHeight) View.VISIBLE else View.INVISIBLE

@@ -10,6 +10,7 @@
     android:visibility="invisible">
 
     <LinearLayout
+        android:id="@+id/forecast_action_column"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">
@@ -25,23 +26,14 @@
             app:tint="?attr/colorSurfaceInverse" />
 
         <androidx.appcompat.widget.AppCompatImageButton
-            android:id="@+id/action_forecast_locations"
+            android:id="@+id/action_rainshine_favorite"
             android:layout_width="match_parent"
             android:layout_height="@dimen/rainshine_forecast_action_height"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/action_location_list"
+            android:contentDescription="@string/rainshine_add_favorite"
             android:scaleType="center"
-            app:srcCompat="@drawable/ic_list"
-            app:tint="?attr/colorSurfaceInverse" />
-
-        <androidx.appcompat.widget.AppCompatImageButton
-            android:id="@+id/action_forecast_map"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/rainshine_forecast_action_height"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/rainshine_map"
-            android:scaleType="center"
-            app:srcCompat="@drawable/ic_rainshine_map"
+            android:visibility="invisible"
+            app:srcCompat="@drawable/ic_rainshine_star_outline"
             app:tint="?attr/colorSurfaceInverse" />
 
         <androidx.appcompat.widget.AppCompatImageButton
@@ -57,14 +49,13 @@
             app:tint="?attr/colorSurfaceInverse" />
 
         <androidx.appcompat.widget.AppCompatImageButton
-            android:id="@+id/action_rainshine_favorite"
+            android:id="@+id/action_forecast_map"
             android:layout_width="match_parent"
             android:layout_height="@dimen/rainshine_forecast_action_height"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/rainshine_add_favorite"
+            android:contentDescription="@string/rainshine_map"
             android:scaleType="center"
-            android:visibility="invisible"
-            app:srcCompat="@drawable/ic_rainshine_star_outline"
+            app:srcCompat="@drawable/ic_rainshine_map"
             app:tint="?attr/colorSurfaceInverse" />
 
     </LinearLayout>

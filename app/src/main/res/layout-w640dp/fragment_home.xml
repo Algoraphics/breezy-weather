@@ -27,7 +27,9 @@
                 android:background="@android:color/transparent"
                 android:elevation="0dp"
                 android:paddingEnd="@dimen/small_margin"
-                app:contentInsetStart="56dp"
+                app:navigationIcon="@drawable/ic_list"
+                app:navigationContentDescription="@string/action_location_list"
+                app:navigationIconTint="?attr/colorSurfaceInverse"
                 app:titleTextColor="?attr/colorSurfaceInverse"
                 app:titleTextAppearance="?attr/textAppearanceHeadline6"
                 tools:ignore="RtlSymmetry" />

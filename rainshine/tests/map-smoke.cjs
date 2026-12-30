@@ -101,7 +101,9 @@ const management = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/mai
 const refresh = fs.readFileSync('app/src/main/kotlin/org/breezyweather/sources/RefreshHelper.kt','utf8');
 const forecastLayout = fs.readFileSync('app/src/main/res/layout/rainshine_forecast_actions.xml','utf8');
 for (const path of ['app/src/main/res/layout/fragment_home.xml', 'app/src/main/res/layout-w640dp/fragment_home.xml']) {
-    assert.match(fs.readFileSync(path,'utf8'), /layout="@layout\/rainshine_forecast_actions"/);
+    const layout = fs.readFileSync(path,'utf8');
+    assert.match(layout, /layout="@layout\/rainshine_forecast_actions"/);
+    assert.match(layout, /app:navigationIcon="@drawable\/ic_list"/);
 }
 assert.match(management,/LaunchedEffect\(chosenResult\)[\s\S]*?viewModel\.previewSearchLocation\(location\)/);
 assert.match(mainVm,/fun previewSearchLocation\(location: Location\)[\s\S]*?openForecastPreview\(location\)/);
@@ -118,7 +120,11 @@ assert.equal(/addLocation\(|appendFavorite\(/.test(mapPreview),false,'Opening a 
 assert.match(mainVm,/fun requestPreviewWeather[\s\S]*?persist = false/);
 assert.match(refresh,/if \(persist\) \{\s*locationRepository\.insertParameters[\s\S]*?weatherRepository\.insert/);
 assert.match(mainVm,/fun toggleCurrentFavorite[\s\S]*?locationRepository\.appendFavorite/);
-assert.match(forecastLayout,/forecast_actions[\s\S]*?action_current_forecast_location[\s\S]*?action_forecast_locations[\s\S]*?action_forecast_map[\s\S]*?action_rainshine_history[\s\S]*?action_rainshine_favorite/);
+assert.deepEqual(
+    [...forecastLayout.matchAll(/android:id="@\+id\/(action_[^"]+)"/g)].map(([, id]) => id),
+    ['action_current_forecast_location', 'action_rainshine_favorite', 'action_rainshine_history', 'action_forecast_map']
+);
+assert.match(home,/binding\.toolbar\.setNavigationOnClickListener\s*\{\s*callback\?\.onManageIconClicked\(\)/);
 assert.match(home,/binding\.forecastActions\.actionCurrentForecastLocation\.setOnClickListener\s*\{\s*viewModel\.jumpToCurrentLocation/);
 assert.match(mainVm,/fun jumpToCurrentLocation[\s\S]*?it\.isCurrentPosition[\s\S]*?setLocation\(current\.formattedId\)[\s\S]*?addCurrentLocation\(context\)/);
 console.log('Search/favorite source wiring passed (not device interaction)');
