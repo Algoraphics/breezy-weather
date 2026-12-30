@@ -19,10 +19,12 @@ import androidx.core.view.WindowInsetsCompat
 class RasterForecastMapActivity : Activity() {
     private var mapView: WebView? = null
     private var topInsetPx = 0
+    private var bottomInsetPx = 0
+    private var creditInsetPx = 0
 
     private fun applyMapTopInset(view: WebView) {
         view.evaluateJavascript(
-            "window.setRainshineTopInset && window.setRainshineTopInset($topInsetPx)", null
+            "window.setRainshineTopInset && window.setRainshineTopInset($topInsetPx, $bottomInsetPx, $creditInsetPx)", null
         )
     }
 
@@ -66,13 +68,15 @@ class RasterForecastMapActivity : Activity() {
             }
         }
 
-        // Map tiles extend behind the status bar. Keep side/bottom insets native,
-        // and pass the top safe inset to floating HTML controls.
+        // Map tiles extend behind both bars; pass safe control insets to the HTML.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         @Suppress("DEPRECATION")
         window.statusBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
         }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
@@ -89,8 +93,14 @@ class RasterForecastMapActivity : Activity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            root.setPadding(bars.left, 0, bars.right, bars.bottom)
+            root.setPadding(bars.left, 0, bars.right, 0)
             topInsetPx = bars.top
+            bottomInsetPx = bars.bottom
+            creditInsetPx = maxOf(
+                insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom,
+                insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom,
+                bars.bottom / 2
+            )
             applyMapTopInset(view)
             insets
         }

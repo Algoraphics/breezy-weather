@@ -65,12 +65,15 @@ class ForecastMapActivity : Activity() {
     private lateinit var elevation: TextView
     private lateinit var error: TextView
     private lateinit var scrim: View
+    private lateinit var bottomScrim: View
     private lateinit var selectedDot: View
     private lateinit var currentDot: View
     private var selected: LatLng? = null
     private var current: LatLng? = null
     private var topo = false
     private var topInset = 0
+    private var bottomInset = 0
+    private var creditInset = 0
     private val handler = Handler(Looper.getMainLooper())
     private val locationSignals = mutableListOf<CancellationSignal>()
     private var locationGeneration = 0
@@ -97,7 +100,12 @@ class ForecastMapActivity : Activity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isStatusBarContrastEnforced = false
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -114,6 +122,13 @@ class ForecastMapActivity : Activity() {
             )
         }
         root.addView(scrim, FrameLayout.LayoutParams(-1, 0, Gravity.TOP))
+        bottomScrim = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x00000000, 0x55000000)
+            )
+        }
+        root.addView(bottomScrim, FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM))
         selectedDot = addDot(0xff0879c4.toInt(), 18)
         currentDot = addDot(0xff2988f0.toInt(), 14)
         back = iconButton(R.drawable.ic_toolbar_back, android.R.string.cancel) { finish() }
@@ -184,15 +199,20 @@ class ForecastMapActivity : Activity() {
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { container, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            container.setPadding(bars.left, 0, bars.right, bars.bottom)
+            // Render the entire map under both system bars. Only controls need safe insets.
+            container.setPadding(bars.left, 0, bars.right, 0)
             topInset = bars.top
-            updateTopControls()
+            bottomInset = bars.bottom
+            val tappableBottom = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+            val cutoutBottom = insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom
+            creditInset = maxOf(tappableBottom, cutoutBottom, bottomInset / 2)
+            updateControlsInsets()
             insets
         }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateAnchoredViews() }
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
-        updateTopControls()
+        updateControlsInsets()
 
         topo = savedInstanceState?.getBoolean("topo") ?: getPreferences(MODE_PRIVATE).getBoolean("topo", false)
         view.onCreate(savedInstanceState)
@@ -249,7 +269,7 @@ class ForecastMapActivity : Activity() {
             }
         }
         val style = if (usingTopo) "asset://rainshine-topo-style.json"
-            else "https://tiles.openfreemap.org/styles/positron"
+            else "https://tiles.openfreemap.org/styles/liberty"
         ready.setStyle(Style.Builder().fromUri(style)) {
             if (topo == usingTopo) {
                 error.visibility = View.GONE
@@ -280,15 +300,25 @@ class ForecastMapActivity : Activity() {
         finish()
     }
 
-    private fun updateTopControls() {
+    private fun updateControlsInsets() {
         if (!::scrim.isInitialized) return
         scrim.layoutParams = scrim.layoutParams.apply { height = topInset }
+        bottomScrim.layoutParams = bottomScrim.layoutParams.apply { height = bottomInset }
         for (control in listOf(back, layers, error)) {
             control.layoutParams = (control.layoutParams as FrameLayout.LayoutParams).apply {
                 topMargin = topInset + dp(if (control === error) 68 else 12)
                 if (control === back) marginStart = dp(12)
                 if (control === layers) marginEnd = dp(12)
             }
+        }
+        for ((control, offset) in listOf(recenter to 12, compass to 70, elevation to 36)) {
+            control.layoutParams = (control.layoutParams as FrameLayout.LayoutParams).apply {
+                bottomMargin = bottomInset + dp(offset)
+            }
+        }
+        // Credits can sit lower in gesture mode, but stay clear of three-button navigation.
+        attribution.layoutParams = (attribution.layoutParams as FrameLayout.LayoutParams).apply {
+            bottomMargin = creditInset + dp(3)
         }
         updateAnchoredViews()
     }
@@ -305,7 +335,7 @@ class ForecastMapActivity : Activity() {
             val p = ready.projection.toScreenLocation(point)
             val x = p.x + view.left
             val y = p.y + view.top
-            val visible = x >= view.left && x <= view.right && y >= topInset && y <= view.bottom
+            val visible = x >= view.left && x <= view.right && y >= topInset && y <= view.bottom - bottomInset
             dot.visibility = if (visible) View.VISIBLE else View.GONE
             if (visible) {
                 dot.x = x - dot.layoutParams.width / 2f
@@ -328,7 +358,7 @@ class ForecastMapActivity : Activity() {
                 val minimum = (topInset + dp(65)).toFloat()
                 val below = selectedDot.y + selectedDot.layoutParams.height + dp(6)
                 use.y = (if (above >= minimum) above else below)
-                    .coerceIn(minimum, (view.bottom - use.height - dp(8)).toFloat().coerceAtLeast(minimum))
+                    .coerceIn(minimum, (view.bottom - bottomInset - use.height - dp(8)).toFloat().coerceAtLeast(minimum))
             }
         }
         compass.rotation = -ready.cameraPosition.bearing.toFloat()
