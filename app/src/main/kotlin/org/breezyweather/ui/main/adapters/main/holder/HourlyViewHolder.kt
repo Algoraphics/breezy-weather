@@ -43,6 +43,7 @@ import org.breezyweather.ui.theme.resource.providers.ResourceProvider
 class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
     LayoutInflater.from(parent.context).inflate(R.layout.container_main_hourly_trend_card, parent, false)
 ) {
+    private val nowButton: View = itemView.findViewById(R.id.hourly_block_now)
     private val subtitle: TextView = itemView.findViewById(R.id.hourly_block_subtitle)
     private val trendRecyclerView: TrendRecyclerView = itemView.findViewById(R.id.hourly_block_trendRecyclerView)
 
@@ -86,20 +87,31 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         if (historyKey != point) historyRange = null
         historyKey = point
         super.onBindView(activity, location, provider, listAnimationEnabled, itemAnimationEnabled)
+        nowButton.isEnabled = false
+        nowButton.setOnClickListener(null)
         val weather = location.weather ?: return
         val today = historyToday(location)
         val summary = weather.current?.hourlyForecast.orEmpty()
         subtitle.text = summary
         subtitle.visibility = if (summary.isEmpty()) View.GONE else View.VISIBLE
 
+        fun nowPosition(): Int {
+            val hourStart = System.currentTimeMillis() - 3_600_000L
+            return displayDates.indexOfFirst { it.time >= hourStart }.coerceAtLeast(0)
+        }
+
+        nowButton.setOnClickListener {
+            restoreForecastTrendAnchor(trendRecyclerView, null, displayDates, nowPosition())
+        }
+
         fun render(history: RainshineHistoryRange?, previous: ForecastTrendAnchor?) {
             val hours = if (history == null) weather.nextHourlyForecast else mergeHistoryHours(location, history, nextOnly = true)
             displayDates = hours.map { it.date }
-            val currentPosition = displayDates.indexOfFirst { it.time >= System.currentTimeMillis() - 3600000L }.coerceAtLeast(0)
             trendRecyclerView.adapter = HourlyTrendAdapter(activity, trendRecyclerView, combinedOverview = true).apply {
                 bindData(location, hours)
             }
-            restoreForecastTrendAnchor(trendRecyclerView, previous, displayDates, currentPosition)
+            nowButton.isEnabled = displayDates.isNotEmpty()
+            restoreForecastTrendAnchor(trendRecyclerView, previous, displayDates, nowPosition())
         }
         trendRecyclerView.setLineColor(context.getThemeColor(com.google.android.material.R.attr.colorOutline))
         trendRecyclerView.setTextColor(ContextCompat.getColor(context,

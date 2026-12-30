@@ -19,10 +19,26 @@
             android:textColor="?attr/colorSurfaceInverse"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/small_margin"
             android:layout_marginStart="@dimen/large_margin"
             android:text="@string/rainshine_daily_title"
             app:layout_constraintStart_toStartOf="parent"
+            app:layout_constrainedWidth="true"
+            app:layout_constraintEnd_toStartOf="@+id/daily_block_now"
+            app:layout_constraintHorizontal_bias="0"
+            app:layout_constraintTop_toTopOf="@id/daily_block_now"
+            app:layout_constraintBottom_toBottomOf="@id/daily_block_now" />
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@id/daily_block_now"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="@dimen/small_margin"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/rainshine_jump_to_now"
+            android:scaleType="center"
+            app:srcCompat="@drawable/ic_rainshine_jump_to_now"
+            app:tint="?attr/colorSurfaceInverse"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
         <TextView
@@ -32,7 +48,7 @@
             android:layout_width="match_parent"
             style="@style/content_text"
             tools:text="Rain Wednesday evening"
-            app:layout_constraintTop_toBottomOf="@+id/daily_block_title" />
+            app:layout_constraintTop_toBottomOf="@id/daily_block_now" />
 
         <org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
             android:id="@+id/daily_block_trendRecyclerView"

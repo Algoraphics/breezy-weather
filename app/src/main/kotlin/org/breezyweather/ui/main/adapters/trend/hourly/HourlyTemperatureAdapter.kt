@@ -25,7 +25,6 @@ import androidx.annotation.Size
 import androidx.appcompat.content.res.AppCompatResources
 import breezyweather.domain.location.model.Location
 import breezyweather.domain.weather.model.Hourly
-import java.time.format.DateTimeFormatter
 import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.extensions.formatMeasure
@@ -78,7 +77,12 @@ class HourlyTemperatureAdapter(
             val talkBackBuilder = StringBuilder(activity.getString(R.string.tag_temperature))
             val hourly = hours[position]
             val historical = combinedOverview && hourly.date.time < System.currentTimeMillis() - 3600000L
-            super.onBindView(activity, location, talkBackBuilder, position, hourly, !historical && (position == 0 || hours.getOrNull(position - 1)?.date?.time?.let { it < System.currentTimeMillis() - 3600000L } == true))
+            super.onBindView(activity, location, talkBackBuilder, position, hourly, position == 0)
+            if (combinedOverview) {
+                hourlyItem.setTextColor(
+                    activity.getThemeColor(if (historical) R.attr.colorBodyText else R.attr.colorTitleText)
+                )
+            }
             hourly.temperature?.temperature?.let {
                 talkBackBuilder.append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
                     .append(it.formatMeasure(activity, temperatureUnit, unitWidth = UnitWidth.LONG))
@@ -147,7 +151,7 @@ class HourlyTemperatureAdapter(
                     activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
                 ) ?: "—"
                 val chance = if (historical) {
-                    "Past · " + hourly.date.toInstant().atZone(location.timeZone.toZoneId()).format(DateTimeFormatter.ofPattern("M/d"))
+                    activity.getString(R.string.rainshine_past)
                 } else p?.formatPercent(activity, UnitWidth.NARROW) ?: "—"
                 val speed = hourly.wind?.speed?.formatMeasure(
                     activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
