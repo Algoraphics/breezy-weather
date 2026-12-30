@@ -86,6 +86,7 @@ import org.breezyweather.sources.openmeteo.json.OpenMeteoWeatherCurrent
 import org.breezyweather.sources.openmeteo.json.OpenMeteoWeatherDaily
 import org.breezyweather.sources.openmeteo.json.OpenMeteoWeatherHourly
 import org.breezyweather.sources.openmeteo.json.OpenMeteoWeatherMinutely
+import org.breezyweather.sources.openmeteo.json.toForecastIntervals
 import org.breezyweather.sources.openmeteo.json.OpenMeteoWeatherResult
 import org.breezyweather.ui.common.composables.AlertDialogNoPadding
 import org.breezyweather.ui.settings.preference.composables.PreferenceView
@@ -106,7 +107,6 @@ import java.util.Calendar
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Named
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class OpenMeteoService @Inject constructor(
@@ -540,34 +540,7 @@ class OpenMeteoService @Inject constructor(
 
     private fun getMinutelyList(
         minutelyFifteen: OpenMeteoWeatherMinutely?,
-    ): List<Minutely>? {
-        if (minutelyFifteen?.time == null || minutelyFifteen.time.isEmpty()) return null
-
-        val currentMinutelyIndex = minutelyFifteen.time.indexOfFirst {
-            it.seconds.inWholeMilliseconds >= (Date().time - 15.minutes.inWholeMilliseconds)
-        }
-        val maxMinutelyIndex = minOf(currentMinutelyIndex + 8, minutelyFifteen.time.size - 1)
-        val precipitationMinutely = minutelyFifteen.precipitation?.slice(currentMinutelyIndex until maxMinutelyIndex)
-        // val precipitationProbabilityMinutely =
-        //     minutelyFifteen.precipitationProbability?.slice(currentMinutelyIndex until maxMinutelyIndex)
-        return minutelyFifteen.time.slice(currentMinutelyIndex until maxMinutelyIndex)
-            // 2 hours
-            .mapIndexed { i, time ->
-                Minutely(
-                    date = time.seconds.inWholeMilliseconds.toDate(),
-                    minuteInterval = 15,
-                    // mm/15 min -> mm/h
-                    precipitationIntensity = precipitationMinutely?.getOrNull(i)?.times(4)?.millimeters
-                    /*if (precipitationProbabilityMinutely?.getOrNull(i) != null &&
-                        precipitationProbabilityMinutely[i]!! > 30
-                    ) {
-                        precipitationMinutely?.getOrNull(i)?.times(4) // mm/15 min -> mm/h
-                    } else {
-                        null
-                    }*/
-                )
-            }
-    }
+    ): List<Minutely>? = minutelyFifteen?.toForecastIntervals(Date())
 
     private fun getWeatherText(
         context: Context,

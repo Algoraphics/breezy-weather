@@ -14,6 +14,8 @@ import org.breezyweather.domain.weather.model.peakReportedGust
 import org.breezyweather.domain.weather.model.hasCompletePrecipitation
 import org.breezyweather.domain.weather.model.nextRainTiming
 import org.breezyweather.domain.weather.model.RainTiming
+import org.breezyweather.sources.openmeteo.json.OpenMeteoWeatherMinutely
+import org.breezyweather.sources.openmeteo.json.toForecastIntervals
 import org.breezyweather.unit.precipitation.Precipitation.Companion.millimeters
 import org.breezyweather.unit.speed.Speed.Companion.metersPerSecond
 import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
@@ -25,6 +27,24 @@ import java.util.Date
 import java.util.TimeZone
 
 class RainshineDailySummaryTest {
+    @Test
+    fun openMeteoMinutelyEndTimesAreNormalizedToIntervalStarts() {
+        val fixture = OpenMeteoWeatherMinutely(
+            longArrayOf(14 * 3600L + 45 * 60L, 15 * 3600L, 15 * 3600L + 15 * 60L, 15 * 3600L + 30 * 60L),
+            arrayOf(0.5, 0.5, 0.0, 0.0)
+        )
+        val now = Date((14 * 3600L + 50 * 60L) * 1000L)
+        val intervals = fixture.toForecastIntervals(now)
+        intervals.first().date shouldBe Date((14 * 3600L + 45 * 60L) * 1000L)
+        intervals.size shouldBe 3
+        intervals.nextRainTiming(now) shouldBe RainTiming(false, Date(15 * 3600_000L))
+        fixture.toForecastIntervals(Date(15 * 3600_000L)).first().date shouldBe Date(15 * 3600_000L)
+        fixture.toForecastIntervals(Date((15 * 3600L + 30 * 60L) * 1000L)) shouldBe emptyList<Minutely>()
+        fixture.toForecastIntervals(Date(0)) shouldBe emptyList<Minutely>()
+        fixture.copy(precipitation = arrayOf(0.5)).toForecastIntervals(now)
+            .nextRainTiming(now) shouldBe null
+    }
+
     @Test
     fun refreshAnchorFollowsTheSameCardWhenAlertsChange() {
         resolveRefreshCardAnchor(listOf(0, 3, 4, 13), listOf(0, 1, 3, 4, 13), 2) shouldBe 3

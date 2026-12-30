@@ -17,6 +17,9 @@
 package org.breezyweather.sources.openmeteo.json
 
 import kotlinx.serialization.Serializable
+import breezyweather.domain.weather.model.Minutely
+import org.breezyweather.unit.precipitation.Precipitation.Companion.millimeters
+import java.util.Date
 
 @Serializable
 data class OpenMeteoWeatherMinutely(
@@ -24,3 +27,26 @@ data class OpenMeteoWeatherMinutely(
     // @SerialName("precipitation_probability") val precipitationProbability: Array<Int?>?,
     val precipitation: Array<Double?>?,
 )
+
+/**
+ * Open-Meteo timestamps 15-minute precipitation totals at the end of their
+ * accumulation interval. The app's Minutely.date is instead the interval start.
+ * See https://open-meteo.com/en/docs#15_minutely_parameter_definition.
+ */
+internal fun OpenMeteoWeatherMinutely.toForecastIntervals(now: Date): List<Minutely> {
+    val intervalMillis = 15 * 60_000L
+    val index = time.indexOfFirst { seconds ->
+        val end = seconds * 1000L
+        now.time >= end - intervalMillis && now.time < end
+    }
+    if (index < 0) return emptyList()
+    return (index until minOf(index + 8, time.size)).map { i ->
+        Minutely(
+            date = Date(time[i] * 1000L - intervalMillis),
+            minuteInterval = 15,
+            precipitationIntensity = precipitation?.getOrNull(i)
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+                ?.times(4)?.millimeters
+        )
+    }
+}
