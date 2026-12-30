@@ -226,11 +226,18 @@ class SwipeSwitchLayout @JvmOverloads constructor(
     }
 }
 
-/** 1 = horizontal, -1 = vertical, 0 = keep deciding. */
-internal fun classifyForecastSwipe(dx: Float, dy: Float, slop: Float): Int = when {
-    abs(dx) > slop && abs(dx) > abs(dy) * 1.25f -> 1
-    abs(dy) > slop && abs(dy) >= abs(dx) -> -1
-    else -> 0
+// tan(50°), measured from either horizontal direction.
+private const val FORECAST_VERTICAL_SLOPE = 1.1917536f
+
+/** 1 = panel swipe, -1 = vertical, 0 = within touch slop. */
+internal fun classifyForecastSwipe(dx: Float, dy: Float, slop: Float): Int {
+    val horizontal = abs(dx)
+    val vertical = abs(dy)
+    return when {
+        max(horizontal, vertical) <= slop -> 0
+        vertical >= horizontal * FORECAST_VERTICAL_SLOPE -> -1
+        else -> 1
+    }
 }
 
 internal fun committedForecastSwipe(dx: Float, threshold: Float): Int = when {
