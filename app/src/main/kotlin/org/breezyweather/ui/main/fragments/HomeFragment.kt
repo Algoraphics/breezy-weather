@@ -49,6 +49,8 @@ import org.breezyweather.databinding.FragmentHomeBinding
 import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.ui.common.widgets.SwipeSwitchLayout
+import org.breezyweather.ui.common.widgets.ForecastSwipeDestination
+import org.breezyweather.ui.common.widgets.forecastSwipeDestination
 import org.breezyweather.ui.main.MainActivity
 import org.breezyweather.ui.main.MainActivityViewModel
 import org.breezyweather.ui.main.adapters.main.MainAdapter
@@ -427,16 +429,16 @@ class HomeFragment : MainModuleFragment() {
         this.callback = callback
     }
 
-    // Swipe left opens Locations; swipe right opens the point forecast map.
+    // Swipe right opens Locations; swipe left opens the point forecast map.
     private val switchListener = object : SwipeSwitchLayout.OnSwitchListener {
         override fun onSwiped(swipeDirection: Int, progress: Float) = Unit
 
         override fun onSwitched(swipeDirection: Int) {
             if (!isAdded || isHidden || !isResumed) return
-            if (swipeDirection == SwipeSwitchLayout.SWIPE_DIRECTION_LEFT) {
-                (activity as? MainActivity)?.setManagementFragmentVisibility(true)
-            } else {
-                callback?.onForecastMapClicked()
+            when (forecastSwipeDestination(swipeDirection)) {
+                ForecastSwipeDestination.LOCATIONS -> (activity as? MainActivity)?.setManagementFragmentVisibility(true)
+                ForecastSwipeDestination.MAP -> callback?.onForecastMapClicked()
+                null -> Unit
             }
         }
     }

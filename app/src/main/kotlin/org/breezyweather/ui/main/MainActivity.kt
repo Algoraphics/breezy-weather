@@ -806,10 +806,10 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         val transaction = supportFragmentManager
             .beginTransaction()
             .setCustomAnimations(
-                R.anim.slide_in_right,
-                R.anim.slide_out_left,
                 R.anim.slide_in_left,
-                R.anim.slide_out_right
+                R.anim.slide_out_right,
+                R.anim.slide_in_right,
+                R.anim.slide_out_left
             )
             .add(
                 R.id.fragment,
@@ -856,7 +856,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         openForecastMapActivity.launch(intent)
         if (Build.VERSION.SDK_INT < 34) {
             @Suppress("DEPRECATION")
-            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
+            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         }
     }
 

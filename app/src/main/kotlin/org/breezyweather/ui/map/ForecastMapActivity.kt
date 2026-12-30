@@ -15,6 +15,7 @@ import android.graphics.drawable.GradientDrawable
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
@@ -87,8 +88,8 @@ class ForecastMapActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 34) {
-            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_left, R.anim.slide_out_right)
-            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.slide_in_right, R.anim.slide_out_left)
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_right, R.anim.slide_out_left)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.slide_in_left, R.anim.slide_out_right)
         }
         try {
             MapLibre.getInstance(this)
@@ -534,11 +535,20 @@ class ForecastMapActivity : Activity() {
             outState.putDouble("selectedLon", it.longitude)
         }
     }
+    private val edgeBackGesture by lazy { MapEdgeBackGesture(this) }
+
+    private fun dispatchToMap(event: MotionEvent): Boolean = super.dispatchTouchEvent(event)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean = edgeBackGesture.dispatch(
+        event, window.decorView.width, window.decorView.height,
+        topInset, bottomInset, ::dispatchToMap
+    ) { finish() }
+
     override fun finish() {
         super.finish()
         if (Build.VERSION.SDK_INT < 34) {
             @Suppress("DEPRECATION")
-            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
         }
     }
 

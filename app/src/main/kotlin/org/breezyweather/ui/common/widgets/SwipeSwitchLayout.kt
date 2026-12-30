@@ -40,6 +40,7 @@ class SwipeSwitchLayout @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
     private var target: View? = null
     private var switchListener: OnSwitchListener? = null
+    var allowedDirection: Int? = null
     private var pageSwipeListener: OnPagerSwipeListener? = null
     // Retained for the old indicator API, which is no longer shown on the forecast.
     var totalCount = 1
@@ -112,7 +113,11 @@ class SwipeSwitchLayout @JvmOverloads constructor(
         val dx = event.x - downX
         val dy = event.y - downY
         when (classifyForecastSwipe(dx, dy, slop.toFloat())) {
-            1 -> dragging = true
+            1 -> {
+                val direction = if (dx < 0f) SWIPE_DIRECTION_LEFT else SWIPE_DIRECTION_RIGHT
+                if (allowedDirection == null || allowedDirection == direction) dragging = true
+                else eligible = false
+            }
             -1 -> eligible = false
         }
         return dragging
@@ -160,7 +165,9 @@ class SwipeSwitchLayout @JvmOverloads constructor(
                 val direction = if (eligible && dragging) committedForecastSwipe(event.x - downX, trigger) else 0
                 eligible = false
                 settle()
-                if (direction != 0) switchListener?.onSwitched(direction)
+                if (direction != 0 && (allowedDirection == null || allowedDirection == direction)) {
+                    switchListener?.onSwitched(direction)
+                }
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                 eligible = false
@@ -218,4 +225,12 @@ internal fun committedForecastSwipe(dx: Float, threshold: Float): Int = when {
     dx <= -threshold -> SwipeSwitchLayout.SWIPE_DIRECTION_LEFT
     dx >= threshold -> SwipeSwitchLayout.SWIPE_DIRECTION_RIGHT
     else -> 0
+}
+
+internal enum class ForecastSwipeDestination { LOCATIONS, MAP }
+
+internal fun forecastSwipeDestination(direction: Int): ForecastSwipeDestination? = when (direction) {
+    SwipeSwitchLayout.SWIPE_DIRECTION_RIGHT -> ForecastSwipeDestination.LOCATIONS
+    SwipeSwitchLayout.SWIPE_DIRECTION_LEFT -> ForecastSwipeDestination.MAP
+    else -> null
 }

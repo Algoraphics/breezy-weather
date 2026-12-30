@@ -2,6 +2,10 @@ package org.breezyweather
 
 import io.kotest.matchers.shouldBe
 import org.breezyweather.ui.common.widgets.classifyForecastSwipe
+import org.breezyweather.ui.common.widgets.ForecastSwipeDestination
+import org.breezyweather.ui.common.widgets.forecastSwipeDestination
+import org.breezyweather.ui.map.canStartEdgeBack
+import org.breezyweather.ui.map.shouldCommitEdgeBack
 import org.breezyweather.ui.common.widgets.committedForecastSwipe
 import org.junit.jupiter.api.Test
 
@@ -16,10 +20,23 @@ class RainshineNavigationGestureTest {
     }
 
     @Test
-    fun leftOpensLocationsAndRightOpensMapOnlyPastThreshold() {
+    fun rightOpensLocationsAndLeftOpensMapOnlyPastThreshold() {
         committedForecastSwipe(-100f, 80f) shouldBe -1
         committedForecastSwipe(100f, 80f) shouldBe 1
         committedForecastSwipe(79f, 80f) shouldBe 0
         committedForecastSwipe(-79f, 80f) shouldBe 0
+        forecastSwipeDestination(-1) shouldBe ForecastSwipeDestination.MAP
+        forecastSwipeDestination(1) shouldBe ForecastSwipeDestination.LOCATIONS
+        forecastSwipeDestination(0) shouldBe null
+    }
+
+    @Test
+    fun mapReturnIsOnlyAnInwardLeftEdgeGesture() {
+        canStartEdgeBack(20f, 300f, 400, 800, 24, 24, 1f) shouldBe true
+        canStartEdgeBack(200f, 300f, 400, 800, 24, 24, 1f) shouldBe false
+        canStartEdgeBack(20f, 40f, 400, 800, 24, 24, 1f) shouldBe false
+        shouldCommitEdgeBack(100f, 10f, 1f) shouldBe true
+        shouldCommitEdgeBack(30f, 10f, 1f) shouldBe false
+        shouldCommitEdgeBack(-100f, 10f, 1f) shouldBe false
     }
 }

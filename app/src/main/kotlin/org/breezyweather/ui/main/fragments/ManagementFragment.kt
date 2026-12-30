@@ -95,6 +95,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -123,6 +125,7 @@ import org.breezyweather.ui.common.composables.NotificationCard
 import org.breezyweather.ui.common.decorations.Material3ListItemDecoration
 import org.breezyweather.ui.common.widgets.Material3ExpressiveCardListItem
 import org.breezyweather.ui.common.widgets.Material3Scaffold
+import org.breezyweather.ui.common.widgets.SwipeSwitchLayout
 import org.breezyweather.ui.common.widgets.defaultCardListItemElevation
 import org.breezyweather.ui.common.widgets.insets.BWCenterAlignedTopAppBar
 import org.breezyweather.ui.main.MainActivity
@@ -174,11 +177,31 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         initView()
         setCallback(requireActivity() as Callback)
 
-        return ComposeView(requireContext()).apply {
+        val content = ComposeView(requireContext()).apply {
             setContent {
                 BreezyWeatherTheme {
                     ContentView()
                 }
+            }
+        }
+        if (this !is PushedManagementFragment) return content
+        // Locations lives on the left of the forecast; swipe left to return.
+        // The opposite direction remains available for saved-location row gestures.
+        return SwipeSwitchLayout(requireContext()).apply {
+            allowedDirection = SwipeSwitchLayout.SWIPE_DIRECTION_LEFT
+            addView(content, android.widget.FrameLayout.LayoutParams(-1, -1))
+            setOnSwitchListener(object : SwipeSwitchLayout.OnSwitchListener {
+                override fun onSwiped(swipeDirection: Int, progress: Float) = Unit
+                override fun onSwitched(swipeDirection: Int) {
+                    if (isAdded && isResumed) {
+                        (activity as? MainActivity)?.setManagementFragmentVisibility(false)
+                    }
+                }
+            })
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                // Protect keyboard editing gestures.
+                view.isEnabled = !insets.isVisible(WindowInsetsCompat.Type.ime())
+                insets
             }
         }
     }

@@ -8,6 +8,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.MotionEvent
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -32,8 +33,8 @@ class RasterForecastMapActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 34) {
-            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_left, R.anim.slide_out_right)
-            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.slide_in_right, R.anim.slide_out_left)
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_right, R.anim.slide_out_left)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.slide_in_left, R.anim.slide_out_right)
         }
         val lat = intent.getDoubleExtra("latitude", Double.NaN)
         val lon = intent.getDoubleExtra("longitude", Double.NaN)
@@ -141,11 +142,20 @@ class RasterForecastMapActivity : Activity() {
         }
     }
 
+    private val edgeBackGesture by lazy { MapEdgeBackGesture(this) }
+
+    private fun dispatchToMap(event: MotionEvent): Boolean = super.dispatchTouchEvent(event)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean = edgeBackGesture.dispatch(
+        event, window.decorView.width, window.decorView.height,
+        topInsetPx, bottomInsetPx, ::dispatchToMap
+    ) { finish() }
+
     override fun finish() {
         super.finish()
         if (android.os.Build.VERSION.SDK_INT < 34) {
             @Suppress("DEPRECATION")
-            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
         }
     }
 
