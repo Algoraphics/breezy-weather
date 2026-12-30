@@ -205,6 +205,9 @@ class ForecastMapActivity : Activity() {
             bottomInset = bars.bottom
             val tappableBottom = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
             val cutoutBottom = insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = tappableBottom > 0
+            }
             creditInset = maxOf(tappableBottom, cutoutBottom, bottomInset / 2)
             updateControlsInsets()
             insets

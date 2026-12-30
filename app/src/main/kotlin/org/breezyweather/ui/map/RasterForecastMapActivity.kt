@@ -96,8 +96,12 @@ class RasterForecastMapActivity : Activity() {
             root.setPadding(bars.left, 0, bars.right, 0)
             topInsetPx = bars.top
             bottomInsetPx = bars.bottom
+            val tappableBottom = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = tappableBottom > 0
+            }
             creditInsetPx = maxOf(
-                insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom,
+                tappableBottom,
                 insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom,
                 bars.bottom / 2
             )
