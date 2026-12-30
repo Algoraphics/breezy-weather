@@ -106,9 +106,9 @@ internal class ForecastOverviewRows(private val context: Context) {
         if (!enabled) return 0f
         val metrics = paint.fontMetrics
         val lineHeight = metrics.bottom - metrics.top
-        windBaseline = height - marginBottom - metrics.bottom
-        gustTop = height - marginBottom - lineHeight - gap - gustHeight
-        arrowTop = gustTop - gap - arrowSize
+        gustTop = height - marginBottom - gustHeight
+        windBaseline = gustTop - gap - metrics.bottom
+        arrowTop = gustTop - gap - lineHeight - gap - arrowSize
         return lineHeight + gap * 3 + arrowSize + gustHeight
     }
 
@@ -123,8 +123,8 @@ internal class ForecastOverviewRows(private val context: Context) {
             it.draw(canvas)
             canvas.restoreToCount(save)
         }
-        drawGust(canvas, width)
         drawText(canvas, speed, width, windBaseline)
+        drawGust(canvas, width)
     }
 
     private fun drawGust(canvas: Canvas, width: Int) {
