@@ -59,7 +59,9 @@ import org.breezyweather.ui.common.widgets.SwipeSwitchLayout
 import org.breezyweather.ui.common.widgets.ForecastSwipeDestination
 import org.breezyweather.ui.common.widgets.forecastSwipeDestination
 import org.breezyweather.ui.history.RainshineHistoryActivity
+import org.breezyweather.ui.main.FavoriteMatch
 import org.breezyweather.ui.main.MainActivity
+import org.breezyweather.ui.main.findFavoriteMatch
 import org.breezyweather.ui.main.MainActivityViewModel
 import org.breezyweather.ui.main.adapters.main.MainAdapter
 import org.breezyweather.ui.main.adapters.main.ViewType
@@ -327,10 +329,16 @@ class HomeFragment : MainModuleFragment() {
                         }
                         isEnabled = usable && !busy
                         alpha = if (isEnabled) 1f else 0.4f
-                        val starred = viewModel.isFavorite(location, saved)
-                        setImageResource(if (starred) R.drawable.ic_rainshine_star_filled else R.drawable.ic_rainshine_star_outline)
+                        val match = findFavoriteMatch(location, saved)
+                        setImageResource(
+                            if (match != null) R.drawable.ic_rainshine_star_filled else R.drawable.ic_rainshine_star_outline
+                        )
                         contentDescription = getString(
-                            if (starred) R.string.rainshine_remove_favorite else R.string.rainshine_add_favorite
+                            when (match) {
+                                is FavoriteMatch.Exact -> R.string.rainshine_remove_favorite
+                                is FavoriteMatch.Nearby -> R.string.rainshine_manage_nearby_favorite
+                                null -> R.string.rainshine_add_favorite
+                            }
                         )
                         TooltipCompat.setTooltipText(this, contentDescription)
                     }

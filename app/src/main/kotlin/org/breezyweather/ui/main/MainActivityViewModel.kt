@@ -599,26 +599,6 @@ class MainActivityViewModel @Inject constructor(
         }
     }
 
-    fun isFavorite(location: Location?, saved: List<Location> = validLocationList.value): Boolean =
-        findFavorite(location, saved) != null
-
-    private fun findFavorite(location: Location?, saved: List<Location>): Location? {
-        if (location?.isUsable != true) return null
-        val fixedId = if (location.isCurrentPosition) location.copy(isCurrentPosition = false).formattedId
-        else location.formattedId
-        saved.firstOrNull { !it.isCurrentPosition && it.formattedId == fixedId }?.let { return it }
-        if (!location.isCurrentPosition) return null
-
-        val point = LatLng(location.latitude, location.longitude)
-        // Allow for ordinary GPS drift, and prefer the nearest match if more than one point qualifies.
-        return saved.asSequence()
-            .filter { !it.isCurrentPosition && it.isUsable }
-            .map { it to SphericalUtil.computeDistanceBetween(point, LatLng(it.latitude, it.longitude)) }
-            .filter { (_, distance) -> distance <= 25.0 }
-            .minByOrNull { (_, distance) -> distance }
-            ?.first
-    }
-
     /** The star toggles a fixed favorite while keeping the displayed forecast open. */
     fun toggleCurrentFavorite() {
         val location = currentLocation.value?.location ?: return
@@ -628,9 +608,15 @@ class MainActivityViewModel @Inject constructor(
         _favoriteUpdating.value = true
         viewModelScope.launch {
             var success = false
+            var nearbyName: String? = null
             try {
                 locationWrites.withLock {
-                    val existing = findFavorite(location, validLocationList.value)
+                    val match = findFavoriteMatch(location, validLocationList.value)
+                    if (match is FavoriteMatch.Nearby) {
+                        nearbyName = match.location.getPlace(getApplication(), preferNeighborhood = true)
+                        return@withLock
+                    }
+                    val existing = (match as? FavoriteMatch.Exact)?.location
                     if (existing == null && !currentPosition) cancelPreviewRequest()
                     success = withContext(Dispatchers.IO) {
                         if (existing != null) {
@@ -684,8 +670,11 @@ class MainActivityViewModel @Inject constructor(
             } finally {
                 _favoriteUpdating.value = false
             }
-            if (!success) {
-                SnackbarHelper.showSnackbar(getApplication<Application>().getString(R.string.rainshine_favorite_failed))
+            val application = getApplication<Application>()
+            if (nearbyName != null) {
+                SnackbarHelper.showSnackbar(application.getString(R.string.rainshine_remove_nearby_favorite, nearbyName))
+            } else if (!success) {
+                SnackbarHelper.showSnackbar(application.getString(R.string.rainshine_favorite_failed))
             }
             // An unfinished preview whose request was cancelled on starring must now load normally
             // if persisted, or resume its ephemeral request if the save failed.

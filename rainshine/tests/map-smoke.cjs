@@ -119,8 +119,7 @@ assert.match(home,/combine\(viewModel\.loading, viewModel\.mapForecastOpening\)/
 assert.equal(/addLocation\(|appendFavorite\(/.test(mapPreview),false,'Opening a map point should only preview it');
 assert.match(mainVm,/fun requestPreviewWeather[\s\S]*?persist = false/);
 assert.match(refresh,/if \(persist\) \{\s*locationRepository\.insertParameters[\s\S]*?weatherRepository\.insert/);
-assert.match(mainVm,/fun toggleCurrentFavorite[\s\S]*?val existing = findFavorite\(location, validLocationList\.value\)[\s\S]*?locationRepository\.delete\(existing\.formattedId\)[\s\S]*?locationRepository\.appendFavorite/);
-assert.match(mainVm,/fun isFavorite[\s\S]*?findFavorite\(location, saved\)[\s\S]*?!it\.isCurrentPosition/);
+assert.match(mainVm,/fun toggleCurrentFavorite[\s\S]*?if \(match is FavoriteMatch\.Nearby\) \{[\s\S]*?return@withLock[\s\S]*?val existing = \(match as\? FavoriteMatch\.Exact\)\?\.location[\s\S]*?locationRepository\.delete\(existing\.formattedId\)[\s\S]*?locationRepository\.appendFavorite/);
 assert.deepEqual(
     [...forecastLayout.matchAll(/android:id="@\+id\/(action_[^"]+)"/g)].map(([, id]) => id),
     ['action_current_forecast_location', 'action_rainshine_favorite', 'action_rainshine_history', 'action_forecast_map']
