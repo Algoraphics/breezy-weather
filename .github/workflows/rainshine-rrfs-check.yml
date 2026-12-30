@@ -14,6 +14,7 @@ jobs:
     steps:
       - name: Sample the Bay Area temperature grid
         run: |
+          set -o pipefail
           python3 - <<'PY' | tee "$RUNNER_TEMP/rrfs.log"
           import datetime as dt
           import json
@@ -29,7 +30,7 @@ jobs:
               "longitude": ",".join(f"{lon:.3f}" for _, lon in points),
               "models": "ncep_rrfs_conus", "hourly": "temperature_2m",
               "forecast_hours": 24, "past_hours": 3, "timeformat": "unixtime",
-              "timezone": "GMT", "cell_selection": "nearest", "elevation": "nan",
+              "timezone": "GMT", "cell_selection": "nearest", "elevation": ",".join("nan" for _ in points),
           }
           endpoint = "https://api.open-meteo.com/v1/gfs?" + urllib.parse.urlencode(parameters)
           request = urllib.request.Request(endpoint, headers={"User-Agent": "Rainshine Weather (personal Android forecast map)"})
