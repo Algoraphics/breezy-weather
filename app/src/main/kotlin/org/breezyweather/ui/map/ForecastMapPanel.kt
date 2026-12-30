@@ -73,6 +73,8 @@ internal class ForecastMapPanel(
     private val preferences = activity.getSharedPreferences("rainshine_map_settings", Context.MODE_PRIVATE)
     private var mapView: MapView? = null
     private var map: MapLibreMap? = null
+    private var weatherLayers: WeatherLayerPanel? = null
+    private var styleGeneration = 0
     private lateinit var back: ImageButton
     private lateinit var recenter: ImageButton
     private lateinit var compass: ImageButton
@@ -137,12 +139,8 @@ internal class ForecastMapPanel(
         selectedDot = addDot(0xff0879c4.toInt(), 18)
         currentDot = addDot(0xff2988f0.toInt(), 14)
         back = iconButton(R.drawable.ic_toolbar_back, android.R.string.cancel) { onClose() }
-        layers = pill(activity.getString(R.string.rainshine_map_street)).apply {
-            setOnClickListener {
-                topo = !topo
-                preferences.edit().putBoolean("topo", topo).apply()
-                loadMapStyle()
-            }
+        layers = pill(activity.getString(R.string.rainshine_map_layer_menu)).apply {
+            setOnClickListener { weatherLayers?.toggleMenu() }
         }
         root.addView(back, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START))
         root.addView(layers, FrameLayout.LayoutParams(-2, dp(48), Gravity.TOP or Gravity.END))
@@ -211,6 +209,18 @@ internal class ForecastMapPanel(
             setOnClickListener { openRasterFallback() }
         }
         root.addView(error, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        weatherLayers = WeatherLayerPanel(
+            activity, root, isTopo = { topo },
+            selectTopo = { selected ->
+                if (topo != selected) {
+                    topo = selected
+                    preferences.edit().putBoolean("topo", topo).apply()
+                    loadMapStyle()
+                }
+            },
+            onTimelineLayoutChanged = ::updateControlsInsets,
+            initiallyShown = !embedded
+        )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { container, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -250,6 +260,7 @@ internal class ForecastMapPanel(
                     .zoom(if (initial != null) 12.0 else 4.0).build()
             }
             ready.addOnMapClickListener { point ->
+                if (weatherLayers?.dismissMenu() == true) return@addOnMapClickListener true
                 validPoint(point.latitude, point.longitude)?.let {
                     selected = it
                     updateAnchoredViews()
@@ -258,7 +269,11 @@ internal class ForecastMapPanel(
                 true
             }
             ready.addOnCameraMoveListener { updateAnchoredViews() }
-            ready.addOnCameraIdleListener { updateAnchoredViews() }
+            ready.addOnCameraIdleListener {
+                updateAnchoredViews()
+                weatherLayers?.updateCoverage(ready.cameraPosition.target)
+            }
+            weatherLayers?.updateCoverage(ready.cameraPosition.target)
             loadMapStyle()
             savedInstanceState?.let { state ->
                 selected = validPoint(state.getDouble("selectedLat", Double.NaN), state.getDouble("selectedLon", Double.NaN))
@@ -272,7 +287,8 @@ internal class ForecastMapPanel(
         val ready = map ?: return
         val usingTopo = topo
         error.visibility = View.GONE
-        layers.setText(if (usingTopo) R.string.rainshine_map_topo else R.string.rainshine_map_street)
+        val generation = ++styleGeneration
+        weatherLayers?.styleLoading()
         val credits = if (usingTopo) "USGS National Map" else "© OpenMapTiles · OpenStreetMap"
         attribution.text = SpannableString(credits).apply {
             if (usingTopo) {
@@ -285,9 +301,10 @@ internal class ForecastMapPanel(
         }
         val style = if (usingTopo) "asset://rainshine-topo-style.json"
             else "https://tiles.openfreemap.org/styles/liberty"
-        ready.setStyle(Style.Builder().fromUri(style)) {
-            if (topo == usingTopo) {
+        ready.setStyle(Style.Builder().fromUri(style)) { loaded ->
+            if (generation == styleGeneration && topo == usingTopo && !disposed) {
                 error.visibility = View.GONE
+                weatherLayers?.styleReady(loaded)
                 updateAnchoredViews()
             }
         }
@@ -370,7 +387,8 @@ internal class ForecastMapPanel(
         }
         for ((control, offset) in listOf(recenter to 12, compass to 70, elevation to 36)) {
             control.layoutParams = (control.layoutParams as FrameLayout.LayoutParams).apply {
-                bottomMargin = bottomInset + dp(offset)
+                bottomMargin = bottomInset + dp(offset) +
+                    if (control === elevation) (weatherLayers?.timelineHeight ?: 0) else 0
             }
         }
         // Anchor credits at the physical screen edge, including beneath translucent navigation.
@@ -378,8 +396,16 @@ internal class ForecastMapPanel(
         attribution.layoutParams = (attribution.layoutParams as FrameLayout.LayoutParams).apply {
             bottomMargin = creditInset + dp(1)
         }
+        weatherLayers?.updateInsets(topInset, bottomInset)
         updateAnchoredViews()
     }
+
+    fun setWeatherLayerShown(shown: Boolean) { weatherLayers?.setShown(shown) }
+
+    fun isWeatherControlAt(rawX: Float, rawY: Float): Boolean =
+        weatherLayers?.isControlAt(rawX, rawY) == true
+
+    fun dismissWeatherMenu(): Boolean = weatherLayers?.dismissMenu() == true
 
     private fun updateAnchoredViews() {
         val ready = map ?: return
@@ -581,10 +607,12 @@ internal class ForecastMapPanel(
         onStart()
         resumed = true
         mapView?.onResume()
+        weatherLayers?.onResume()
     }
 
     fun onPause() {
         cancelLocation()
+        weatherLayers?.onPause()
         if (!resumed) return
         resumed = false
         mapView?.onPause()
@@ -611,6 +639,8 @@ internal class ForecastMapPanel(
     fun onDestroy() {
         if (disposed) return
         disposed = true
+        weatherLayers?.onDestroy()
+        weatherLayers = null
         onStop()
         elevationGeneration++
         elevationCall?.cancel()

@@ -72,8 +72,14 @@ class ForecastMapActivity : Activity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean = edgeBackGesture.dispatch(
         event, window.decorView.width, window.decorView.height,
-        panel?.safeTopInset ?: 0, panel?.safeBottomInset ?: 0, ::dispatchToMap
+        panel?.safeTopInset ?: 0, panel?.safeBottomInset ?: 0, ::dispatchToMap,
+        allowStart = panel?.isWeatherControlAt(event.rawX, event.rawY) != true
     ) { finish() }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (panel?.dismissWeatherMenu() != true) super.onBackPressed()
+    }
 
     override fun finish() {
         super.finish()

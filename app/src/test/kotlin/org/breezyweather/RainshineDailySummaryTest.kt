@@ -23,10 +23,60 @@ import org.breezyweather.ui.main.adapters.main.holder.nearestForecastDateIndex
 import org.breezyweather.ui.main.adapters.main.holder.resolveRefreshCardAnchor
 import org.breezyweather.unit.temperature.TemperatureUnit
 import org.junit.jupiter.api.Test
+import org.breezyweather.ui.map.WeatherLayerCatalog
+import org.breezyweather.ui.map.WeatherOverlay
+import org.breezyweather.ui.map.WeatherFrameKind
 import java.util.Date
 import java.util.TimeZone
 
 class RainshineDailySummaryTest {
+    @Test
+    fun overlayCatalogUsesAdvertisedNdfdTimesAndCorrectWeatherFields() {
+        val xml = """
+            <WMS_Capabilities><Capability><Layer>
+            <Layer><Name>ndfd.conus.temp.points</Name><Title>Temperature points</Title>
+                <Dimension name="vtit">2026-12-30T03:00</Dimension></Layer>
+            <Layer><Name>ndfd.conus.temp</Name><Title>Temperature</Title>
+                <Dimension name="vtit">2026-12-30T03:00,2026-12-30T04:00,2027-01-05T12:00</Dimension>
+            </Layer><Layer><Name>ndfd.conus.sky</Name><Title>Sky cover</Title>
+                <Dimension name="vtit">2026-12-30T03:00</Dimension></Layer>
+            <Layer><Name>ndfd.conus.wspd</Name><Title>Wind speed</Title>
+                <Dimension name="vtit">2026-12-30T03:00</Dimension></Layer>
+            </Layer></Capability></WMS_Capabilities>
+        """.trimIndent()
+        val now = java.time.Instant.parse("2026-12-30T03:30:00Z").toEpochMilli()
+        val temp = WeatherLayerCatalog.forecastFrames(xml, WeatherOverlay.TEMP, now)
+        temp.size shouldBe 3
+        temp.first().tileUrl.contains("ndfd.conus.temp&") shouldBe true
+        temp.first().tileUrl.contains("VTIT=2026-12-30T03%3A00") shouldBe true
+        temp.first().tileUrl.contains("{bbox-epsg-3857}") shouldBe true
+        temp.first().kind shouldBe WeatherFrameKind.FORECAST
+        WeatherLayerCatalog.forecastFrames(xml, WeatherOverlay.CLOUDS, now).size shouldBe 1
+        WeatherLayerCatalog.forecastFrames(xml, WeatherOverlay.WIND, now).size shouldBe 1
+        WeatherLayerCatalog.nowFrameIndex(temp, now) shouldBe 0
+    }
+
+    @Test
+    fun radarUsesObservedTimesAndOnlyFutureHrrrFrames() {
+        val xml = """
+            <WMS_Capabilities><Capability><Layer>
+              <Layer><Name>conus:conus_bref_qcd</Name>
+                <Dimension name="time">2026-12-30T02:00:00Z/2026-12-30T03:30:00Z/PT30M</Dimension>
+              </Layer>
+            </Layer></Capability></WMS_Capabilities>
+        """.trimIndent()
+        val now = java.time.Instant.parse("2026-12-30T03:10:00Z").toEpochMilli()
+        val observed = WeatherLayerCatalog.radarFrames(xml, now)
+        observed.size shouldBe 3
+        observed.last().kind shouldBe WeatherFrameKind.OBSERVED
+        observed.last().tileUrl.contains("TIME=2026-12-30T03%3A00%3A00Z") shouldBe true
+        val future = WeatherLayerCatalog.hrrrFrames("2026-12-30T02:00:00Z", now)
+        future.first().tileUrl.contains("REFD-F0075-202612300200") shouldBe true
+        future.last().timeMillis shouldBe java.time.Instant.parse("2026-12-30T20:00:00Z").toEpochMilli()
+        WeatherLayerCatalog.nowFrameIndex(observed + future, now) shouldBe 2
+        WeatherLayerCatalog.hrrrFrames("2026-12-29T18:00:00Z", now).size shouldBe 0
+    }
+
     @Test
     fun openMeteoMinutelyEndTimesAreNormalizedToIntervalStarts() {
         val fixture = OpenMeteoWeatherMinutely(

@@ -143,6 +143,8 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         override fun handleOnBackPressed() {
             if (ViewCompat.getRootWindowInsets(binding.root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
                 WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+            } else if (layerDestination == ForecastSwipeDestination.MAP && embeddedMap?.dismissWeatherMenu() == true) {
+                // Close the small map layer menu before leaving the map.
             } else {
                 dismissForecastLayer()
             }
@@ -955,6 +957,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         val home = findViewById<View>(R.id.fragment)
         home.setBackgroundColor(getThemeColor(android.R.attr.colorBackground) or Color.BLACK)
         home.isClickable = true
+        embeddedMap?.setWeatherLayerShown(false)
         val view = layerContainer(ForecastSwipeDestination.MAP)
         view.translationZ = -1f
         view.translationX = 0f
@@ -988,7 +991,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             view.translationZ = 0f
             view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             view.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-            ensureEmbeddedMap()
+            ensureEmbeddedMap().setWeatherLayerShown(true)
         }
         return view
     }
@@ -1109,6 +1112,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         return if (layerOpened && layerDestination == ForecastSwipeDestination.MAP && map != null) {
             mapEdgeBack.dispatch(event, window.decorView.width, window.decorView.height,
                 map.safeTopInset, map.safeBottomInset, ::dispatchToMain,
+                allowStart = !map.isWeatherControlAt(event.rawX, event.rawY),
                 onProgress = ::previewLayerDismiss, onCancelled = ::cancelLayerDismissPreview
             ) { dismissForecastLayer() }
         } else {

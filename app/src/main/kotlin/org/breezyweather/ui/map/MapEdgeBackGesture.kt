@@ -21,6 +21,7 @@ internal class MapEdgeBackGesture(context: Context) {
         topInset: Int,
         bottomInset: Int,
         forward: (MotionEvent) -> Boolean,
+        allowStart: Boolean = true,
         onProgress: (Float) -> Unit = {},
         onCancelled: () -> Unit = {},
         navigateHome: () -> Unit,
@@ -30,7 +31,7 @@ internal class MapEdgeBackGesture(context: Context) {
                 downX = event.x
                 downY = event.y
                 consuming = false
-                candidate = canStartEdgeBack(downX, downY, width, height, topInset, bottomInset, density)
+                candidate = allowStart && canStartEdgeBack(downX, downY, width, height, topInset, bottomInset, density)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!consuming && candidate && event.pointerCount == 1) {
