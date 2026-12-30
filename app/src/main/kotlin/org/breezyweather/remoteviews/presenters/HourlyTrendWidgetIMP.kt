@@ -32,6 +32,7 @@ import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
+import androidx.core.view.children
 import breezyweather.domain.location.model.Location
 import org.breezyweather.R
 import org.breezyweather.background.receiver.widget.WidgetTrendHourlyProvider
@@ -94,10 +95,14 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         context: Context,
         location: Location?,
         color: WidgetColor,
-    ): View? {
+        width: Int,
+    ): TrendLinearLayout? {
         val weather = location?.weather ?: return null
         val provider = ResourcesProviderFactory.newInstance
-        val forecast = weather.nextHourlyForecast.take(5)
+        val trendParent = LayoutInflater.from(context)
+            .inflate(R.layout.widget_trend_hourly, null, false) as TrendLinearLayout
+        val columnCount = trendParent.childCount
+        val forecast = weather.nextHourlyForecast.take(columnCount)
         val itemCount = forecast.size
         val rainForecast = HourlyRainForecast(forecast, weather.minutelyForecast)
         val settings = SettingsManager.getInstance(context)
@@ -130,9 +135,6 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         val highestTemperature = actualTemperatures.maxOrNull()
         val lowestTemperature = actualTemperatures.minOrNull()
 
-        val drawableView = LayoutInflater.from(context)
-            .inflate(R.layout.widget_trend_hourly, null, false)
-        val trendParent = drawableView.findViewById<TrendLinearLayout>(R.id.widget_trend_hourly)
         trendParent.setForecastGrid(forecastTemperatureGrid(lowestTemperature, highestTemperature, temperatureUnit),
             highestTemperature, lowestTemperature)
         trendParent.setColor(lightTheme)
@@ -142,14 +144,10 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             WeatherViewController.getWeatherKind(location),
             WeatherViewController.isDaylight(location)
         )
-        val widgetItemViews: Array<WidgetItemView> = arrayOf(
-            drawableView.findViewById(R.id.widget_trend_hourly_item_1),
-            drawableView.findViewById(R.id.widget_trend_hourly_item_2),
-            drawableView.findViewById(R.id.widget_trend_hourly_item_3),
-            drawableView.findViewById(R.id.widget_trend_hourly_item_4),
-            drawableView.findViewById(R.id.widget_trend_hourly_item_5)
-        )
-        widgetItemViews.forEachIndexed { i, widgetItemView ->
+        trendParent.children.forEachIndexed { i, child ->
+            val widgetItemView = child as WidgetItemView
+            val columnWidth = width * (i + 1) / columnCount - width * i / columnCount
+            widgetItemView.setSize(columnWidth.toFloat())
             widgetItemView.setTitleText("—")
             widgetItemView.setSubtitleText(null)
             widgetItemView.setColor(lightTheme)
@@ -218,7 +216,7 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                 widgetItemView.trendItemView.setHistogramAlpha(if (lightTheme) 0.2f else 0.5f)
             }
         }
-        return drawableView
+        return trendParent
     }
 
     @WorkerThread
@@ -236,19 +234,9 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             "auto",
             location?.isDaylight ?: true
         )
-        val drawableView = getDrawableView(context, location, color) ?: return views
+        val drawableView = getDrawableView(context, location, color, width) ?: return views
         if (location == null) return views
 
-        val items: Array<WidgetItemView> = arrayOf(
-            drawableView.findViewById(R.id.widget_trend_hourly_item_1),
-            drawableView.findViewById(R.id.widget_trend_hourly_item_2),
-            drawableView.findViewById(R.id.widget_trend_hourly_item_3),
-            drawableView.findViewById(R.id.widget_trend_hourly_item_4),
-            drawableView.findViewById(R.id.widget_trend_hourly_item_5)
-        )
-        for (i in items) {
-            i.setSize(width / 5f)
-        }
         drawableView.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)

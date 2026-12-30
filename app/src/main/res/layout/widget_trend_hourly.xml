@@ -36,4 +36,16 @@
         android:layout_height="match_parent"
         android:layout_weight="1" />
 
+    <org.breezyweather.remoteviews.trend.WidgetItemView
+        android:id="@+id/widget_trend_hourly_item_6"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+
+    <org.breezyweather.remoteviews.trend.WidgetItemView
+        android:id="@+id/widget_trend_hourly_item_7"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+
 </org.breezyweather.remoteviews.trend.TrendLinearLayout>
