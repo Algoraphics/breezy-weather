@@ -1,6 +1,11 @@
 name: Rainshine preview APK
 on:
   workflow_dispatch:
+    inputs:
+      quick_preview:
+        description: Skip Android emulator installation check for rapid UI iteration
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths-ignore: ['**.md']
@@ -15,6 +20,8 @@ jobs:
     if: github.repository_owner == 'Algoraphics'
     runs-on: ubuntu-26.04
     timeout-minutes: 55
+    env:
+      QUICK_PREVIEW: ${{ (github.event_name == 'workflow_dispatch' && inputs.quick_preview) || contains(github.event.head_commit.message || '', '[quick-preview]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -66,11 +73,13 @@ jobs:
           name: Rainshine-preview-signed
           path: dist/
       - name: Enable KVM for Android emulator
+        if: env.QUICK_PREVIEW != 'true'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Test installation on Android 15 with stock Breezy
+        if: env.QUICK_PREVIEW != 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,4 +97,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="rainshine-preview-${GITHUB_SHA:0:10}-${GITHUB_RUN_ID}"
-          gh release create "$tag" dist/Rainshine-arm64-v8a-preview.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "Rainshine install-tested preview" --notes "Release-mode preview APK with temporary signing certificate. Signature, ZIP alignment, and universal APK install/launch beside original Breezy verified on an Android 15 emulator. Only the ARM64 APK is published; universal APK is retained inside CI for emulator test. Preview signing can change between builds; this is not the permanent signing key."
+          if [ "$QUICK_PREVIEW" = "true" ]; then
+            title="Rainshine quick preview"
+            notes="Release-mode preview APK with temporary signing certificate. Compiled, targeted unit tests and map smoke tests passed; signature and ZIP alignment verified. Android emulator installation/launch check intentionally skipped for rapid UI iteration. Only ARM64 is published."
+          else
+            title="Rainshine install-tested preview"
+            notes="Release-mode preview APK with temporary signing certificate. Signature, ZIP alignment, and universal APK install/launch beside original Breezy verified on an Android 15 emulator. Only the ARM64 APK is published; universal APK is retained inside CI for emulator test."
+          fi
+          notes="$notes Preview signing can change between builds; this is not the permanent signing key."
+          gh release create "$tag" dist/Rainshine-arm64-v8a-preview.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"

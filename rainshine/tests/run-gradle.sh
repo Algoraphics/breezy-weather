@@ -3,7 +3,13 @@ set -euo pipefail
 stage="$1"
 shift
 log="$RUNNER_TEMP/rainshine-$stage.log"
-if ./gradlew "$@" 2>&1 | tee "$log"; then
+start=$SECONDS
+if ./gradlew --profile "$@" 2>&1 | tee "$log"; then
+    elapsed=$((SECONDS - start))
+    profile="$(python3 rainshine/tests/gradle-profile.py 2>/dev/null || true)"
+    printf 'Gradle %s elapsed: %ss; slow tasks: %s\n' "$stage" "$elapsed" "$profile"
+    summary="$(printf '%s' "${elapsed}s; ${profile:-task profile unavailable}" | cut -c1-135)"
+    gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context="rainshine/$stage-timing" -f "description=$summary" || true
     hits="$(grep -c 'FROM-CACHE' "$log" || true)"
     gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context="rainshine/$stage-cache" -f "description=Gradle cached task hits: $hits"
 else
