@@ -28,6 +28,8 @@ import org.breezyweather.common.extensions.dpToPx
 import org.breezyweather.common.extensions.fontScaleToApply
 import org.breezyweather.common.extensions.getTypefaceFromTextAppearance
 import org.breezyweather.ui.common.widgets.trend.item.AbsTrendItemView
+import org.breezyweather.ui.common.widgets.trend.item.HourlyTrendItemView
+import org.breezyweather.ui.common.widgets.trend.item.RainScaleGuides
 import org.breezyweather.ui.main.widgets.NestedHorizontalRecyclerView
 
 /**
@@ -38,6 +40,7 @@ class TrendRecyclerView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
     defStyle: Int = 0,
 ) : NestedHorizontalRecyclerView(context, attrs, defStyle) {
+    private val rainGuides by lazy { RainScaleGuides(context) }
     private val mPaint = Paint().apply {
         isAntiAlias = true
         strokeCap = Paint.Cap.ROUND
@@ -87,6 +90,11 @@ class TrendRecyclerView @JvmOverloads constructor(
         drawKeyLines(canvas, gridOnly = true)
         super.dispatchDraw(canvas)
         drawKeyLines(canvas, gridOnly = false)
+        val firstHour = getChildAt(0) as? HourlyTrendItemView ?: return
+        val rainPlot = firstHour.rainPlot ?: return
+        if (mKeyLineVisibility) {
+            rainGuides.draw(canvas, rainPlot, 0f, width.toFloat(), firstHour.top.toFloat(), mTextColor)
+        }
     }
 
     private fun drawKeyLines(canvas: Canvas, gridOnly: Boolean) {

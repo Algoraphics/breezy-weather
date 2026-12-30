@@ -32,6 +32,7 @@ import org.breezyweather.common.extensions.getTypefaceFromTextAppearance
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
 import org.breezyweather.ui.common.widgets.trend.item.ForecastOverviewRows
 import org.breezyweather.ui.common.widgets.trend.item.HourlyRainBars
+import org.breezyweather.ui.common.widgets.trend.item.RainPlot
 
 /**
  * Widget item view.
@@ -50,6 +51,8 @@ class WidgetItemView @JvmOverloads constructor(
     private var mSubtitleText: String? = null
     private var mTopIconDrawable: Drawable? = null
     private val overviewRows = ForecastOverviewRows(context, compact = true)
+    internal val rainPlot: RainPlot?
+        get() = overviewRows.rainPlot
 
     @ColorInt
     private var mContentColor = 0

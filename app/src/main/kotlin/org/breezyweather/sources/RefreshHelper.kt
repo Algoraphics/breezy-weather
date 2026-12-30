@@ -1174,7 +1174,7 @@ class RefreshHelper @Inject constructor(
                         locationList[i].formattedId,
                         withDaily = true,
                         withHourly = i == 0, // Not needed in multi city
-                        withMinutely = false,
+                        withMinutely = i == 0 && HourlyTrendWidgetIMP.isInUse(context),
                         withAlerts = i == 0, // Not needed in multi city
                         withNormals = false
                     )

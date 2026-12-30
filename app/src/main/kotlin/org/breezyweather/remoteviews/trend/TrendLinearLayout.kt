@@ -24,6 +24,7 @@ import android.util.AttributeSet
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
 import org.breezyweather.common.extensions.dpToPx
+import org.breezyweather.ui.common.widgets.trend.item.RainScaleGuides
 
 /** Draw forecast-only grid lines behind the temperature chart using its actual plot bounds. */
 class TrendLinearLayout @JvmOverloads constructor(
@@ -35,6 +36,8 @@ class TrendLinearLayout @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = context.dpToPx(1f)
     }
+    private val rainGuides by lazy { RainScaleGuides(context, compact = true) }
+    private var guideTextColor = Color.BLACK
     private var grid = emptyList<Float>()
     private var highest: Float? = null
     private var lowest: Float? = null
@@ -60,8 +63,16 @@ class TrendLinearLayout @JvmOverloads constructor(
         }
     }
 
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        val firstHour = getChildAt(0) as? WidgetItemView ?: return
+        val rainPlot = firstHour.rainPlot ?: return
+        rainGuides.draw(canvas, rainPlot, 0f, width.toFloat(), firstHour.top.toFloat(), guideTextColor)
+    }
+
     fun setColor(lightTheme: Boolean) {
-        paint.color = ColorUtils.setAlphaComponent(if (lightTheme) Color.BLACK else Color.WHITE,
+        guideTextColor = if (lightTheme) Color.BLACK else Color.WHITE
+        paint.color = ColorUtils.setAlphaComponent(guideTextColor,
             if (lightTheme) 28 else 48)
     }
 

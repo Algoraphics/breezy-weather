@@ -44,6 +44,8 @@ class HourlyTrendItemView @JvmOverloads constructor(
 ) : AbsTrendItemView(context, attrs, defStyleAttr, defStyleRes) {
     private var mChartItem: AbsChartItemView? = null
     private val overviewRows = ForecastOverviewRows(context)
+    internal val rainPlot: RainPlot?
+        get() = overviewRows.rainPlot
     private val mHourTextPaint = Paint().apply {
         isAntiAlias = true
         textAlign = Paint.Align.CENTER

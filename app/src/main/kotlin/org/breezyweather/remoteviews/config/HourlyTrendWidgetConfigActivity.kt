@@ -47,7 +47,7 @@ class HourlyTrendWidgetConfigActivity : AbstractWidgetConfigActivity() {
                 location.formattedId,
                 withDaily = true, // isDaylight
                 withHourly = true,
-                withMinutely = false,
+                withMinutely = true,
                 withAlerts = false,
                 withNormals = true // Threshold lines
             )

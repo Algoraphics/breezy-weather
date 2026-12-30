@@ -30,6 +30,8 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
     private var rainBars: HourlyRainBars? = null
     private var rainBottom = 0f
     private var rainHeight = 0f
+    var rainPlot: RainPlot? = null
+        private set
     private var showWind = false
     private var amount = ""
     private var chance = ""
@@ -151,6 +153,7 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         chanceBaseline = amountBaseline + height + gap
         rainHeight = height * 2
         rainBottom = startY + rainHeight + gap
+        rainPlot = rainBars?.let { RainPlot(rainBottom, rainHeight, it.scale) }
         return rainBottom + gap
     }
 
