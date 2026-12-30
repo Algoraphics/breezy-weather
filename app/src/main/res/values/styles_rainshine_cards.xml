@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 extra-large corners are 28dp, and full corners are 50%. -->
+    <style name="ShapeAppearance.Rainshine.ForecastCard" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
+        <item name="cornerSize">14dp</item>
+    </style>
+    <style name="ShapeAppearance.Rainshine.CompactForecastCard" parent="ShapeAppearance.Material3.Corner.Full">
+        <item name="cornerSize">25%</item>
+    </style>
+</resources>

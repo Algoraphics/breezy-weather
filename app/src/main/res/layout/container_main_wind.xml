@@ -4,7 +4,7 @@
     android:layout_margin="0dp"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.Full"
+    app:shapeAppearance="@style/ShapeAppearance.Rainshine.CompactForecastCard"
     app:strokeWidth="0dp">
 
     <androidx.constraintlayout.widget.ConstraintLayout
