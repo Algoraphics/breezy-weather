@@ -132,12 +132,12 @@ jobs:
             [ -f "$src" ] || fail "The unsigned $abi APK is missing."
             "$TOOLS/zipalign" -P 16 -f 4 "$src" "$RUNNER_TEMP/aligned-$abi.apk" || fail "Could not align the unsigned $abi APK."
             "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "$ALIAS" --ks-pass env:RAINSHINE_KEYSTORE_PASSWORD --key-pass env:RAINSHINE_KEYSTORE_PASSWORD --out "dist/Rainshine-$abi-preview.apk" "$RUNNER_TEMP/aligned-$abi.apk" || fail "apksigner could not sign the $abi APK."
-            "$TOOLS/apksigner" verify --verbose --print-certs "dist/Rainshine-$abi-preview.apk" > "$RUNNER_TEMP/signer-$abi.txt" ||
+            "$TOOLS/apksigner" verify --verbose --print-certs-pem "dist/Rainshine-$abi-preview.apk" > "$RUNNER_TEMP/signer-$abi.txt" ||
               fail "apksigner could not verify the signed $abi APK."
-            cat "$RUNNER_TEMP/signer-$abi.txt"
-            digest="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/signer-$abi.txt")"
-            if [[ ! "$digest" =~ ^[[:xdigit:]]{64}$ || ( -n "$signer" && "$signer" != "$digest" ) ]]; then
-              fail "Could not read an identical signing certificate from both APKs."
+            digest="$(python3 rainshine/tests/apk-signing-fingerprint.py "$RUNNER_TEMP/signer-$abi.txt")" ||
+              fail "Could not read a unique signing certificate from the $abi APK."
+            if [[ -n "$signer" && "$signer" != "$digest" ]]; then
+              fail "The universal and ARM64 APKs have different signing certificates."
             fi
             if [[ "$GITHUB_REF" == "refs/heads/main" && "${digest,,}" != "$RAINSHINE_CERTIFICATE_SHA256" ]]; then
               fail "The APK signer differs from the expected permanent Rainshine certificate."
