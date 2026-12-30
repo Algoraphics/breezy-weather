@@ -26,8 +26,6 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.abs
 import kotlin.math.max
@@ -84,12 +82,7 @@ class SwipeSwitchLayout @JvmOverloads constructor(
         downY = event.rawY
         dragging = false
         swipeDistance = 0f
-        val systemGestures = ViewCompat.getRootWindowInsets(this)
-            ?.getInsets(WindowInsetsCompat.Type.systemGestures())
-        val leftEdge = max(systemGestures?.left?.toFloat() ?: 0f, 16f * density)
-        val rightEdge = max(systemGestures?.right?.toFloat() ?: 0f, 16f * density)
         eligible = isEnabled && switchListener != null &&
-            event.x > leftEdge && event.x < width - rightEdge &&
             !startsOnHorizontalChild(target, event.rawX, event.rawY)
     }
 
