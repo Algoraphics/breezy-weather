@@ -271,9 +271,9 @@ internal class ForecastMapPanel(
             ready.addOnCameraMoveListener { updateAnchoredViews() }
             ready.addOnCameraIdleListener {
                 updateAnchoredViews()
-                weatherLayers?.updateCoverage(ready.cameraPosition.target)
+                ready.cameraPosition.target?.let { weatherLayers?.updateCoverage(it) }
             }
-            weatherLayers?.updateCoverage(ready.cameraPosition.target)
+            ready.cameraPosition.target?.let { weatherLayers?.updateCoverage(it) }
             loadMapStyle()
             savedInstanceState?.let { state ->
                 selected = validPoint(state.getDouble("selectedLat", Double.NaN), state.getDouble("selectedLon", Double.NaN))
