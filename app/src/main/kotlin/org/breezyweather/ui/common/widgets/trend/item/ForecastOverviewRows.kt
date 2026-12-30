@@ -11,6 +11,7 @@ import android.graphics.RectF
 import androidx.core.graphics.ColorUtils
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
+import android.view.View
 import org.breezyweather.R
 import org.breezyweather.common.extensions.dpToPx
 import org.breezyweather.common.extensions.fontScaleToApply
@@ -26,6 +27,10 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
     private val gap = context.dpToPx(if (compact) 1f else 2f)
     private val arrowSize = context.dpToPx(if (compact) 13f else 16f).toInt()
     private var enabled = false
+    private var rainBars: HourlyRainBars? = null
+    private var rainBottom = 0f
+    private var rainHeight = 0f
+    private var showWind = false
     private var amount = ""
     private var chance = ""
     private var rainDropCount = 0
@@ -98,6 +103,7 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         chancePercent: Float? = null,
     ) {
         enabled = true
+        rainBars = null
         this.amount = amount
         this.chance = chance
         rainDropCount = when {
@@ -108,13 +114,30 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
             chancePercent > 1f -> 1
             else -> 0
         }
-        this.speed = speed
+        setWind(speed, arrow, gust, gustColor)
+    }
+
+    fun setHourlyRain(
+        bars: HourlyRainBars,
+        speed: String? = null,
+        arrow: Drawable? = null,
+        gust: String? = null,
+        gustColor: Int = Color.TRANSPARENT,
+    ) {
+        enabled = true
+        rainBars = bars
+        setWind(speed, arrow, gust, gustColor)
+    }
+
+    private fun setWind(speed: String?, arrow: Drawable?, gust: String?, gustColor: Int) {
+        showWind = speed != null
+        this.speed = speed.orEmpty()
         this.gust = gust
         this.gustColor = gustColor
         this.arrow = arrow?.apply { setBounds(0, 0, arrowSize, arrowSize) }
     }
 
-    fun bottomMargin(originalMargin: Float): Float = if (enabled) {
+    fun bottomMargin(originalMargin: Float): Float = if (showWind) {
         (originalMargin - context.dpToPx(BOTTOM_PADDING_REDUCTION_DP)).coerceAtLeast(0f)
     } else {
         originalMargin
@@ -126,11 +149,13 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         val height = metrics.bottom - metrics.top
         amountBaseline = startY - metrics.top
         chanceBaseline = amountBaseline + height + gap
-        return startY + height * 2 + gap * 2
+        rainHeight = height * 2
+        rainBottom = startY + rainHeight + gap
+        return rainBottom + gap
     }
 
     fun measureBottom(height: Int, marginBottom: Float): Float {
-        if (!enabled) return 0f
+        if (!showWind) return 0f
         val metrics = paint.fontMetrics
         val lineHeight = metrics.bottom - metrics.top
         gustTop = height - marginBottom - gustHeight
@@ -142,8 +167,15 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
     fun draw(canvas: Canvas, width: Int, color: Int) {
         if (!enabled) return
         paint.color = color
-        drawText(canvas, amount, width, amountBaseline)
-        drawChance(canvas, width)
+        val bars = rainBars
+        if (bars == null) {
+            drawText(canvas, amount, width, amountBaseline)
+            drawChance(canvas, width)
+        } else {
+            drawRainBars(canvas, width, bars)
+        }
+        if (!showWind) return
+        paint.color = color
         arrow?.let {
             val save = canvas.save()
             canvas.translate((width - arrowSize) / 2f, arrowTop)
@@ -152,6 +184,31 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         }
         drawText(canvas, speed, width, windBaseline)
         drawGust(canvas, width)
+    }
+
+    private fun drawRainBars(canvas: Canvas, width: Int, bars: HourlyRainBars) {
+        if (bars.rates.isEmpty()) {
+            val center = rainBottom - rainHeight / 2f
+            val metrics = paint.fontMetrics
+            drawText(canvas, "—", width, center - (metrics.top + metrics.bottom) / 2f)
+            return
+        }
+        val column = width.toFloat() / bars.rates.size
+        val inset = minOf(gap / 2f, column / 4f)
+        val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        bars.rates.forEachIndexed { index, rate ->
+            val slot = if (rtl) bars.rates.lastIndex - index else index
+            val left = slot * column + inset
+            val right = (slot + 1) * column - inset
+            val height = if (rate == 0.0) {
+                context.dpToPx(1f)
+            } else {
+                maxOf(context.dpToPx(2f), rainHeight * (rate / bars.scale).toFloat())
+            }
+            paint.color = Color.rgb(53, 145, 230)
+            paint.alpha = if (rate == 0.0) 80 else 255
+            canvas.drawRoundRect(left, rainBottom - height, right, rainBottom, inset, inset, paint)
+        }
     }
 
     private fun drawChance(canvas: Canvas, width: Int) {

@@ -27,11 +27,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.WorkerThread
-import androidx.appcompat.content.res.AppCompatResources
-import org.breezyweather.common.extensions.formatValue
-import org.breezyweather.domain.weather.model.drawableArrow
-import org.breezyweather.domain.weather.model.getColor
-import org.breezyweather.domain.weather.model.getGustsColor
+import org.breezyweather.ui.common.widgets.trend.item.HourlyRainForecast
 import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -40,7 +36,6 @@ import breezyweather.domain.location.model.Location
 import org.breezyweather.R
 import org.breezyweather.background.receiver.widget.WidgetTrendHourlyProvider
 import org.breezyweather.common.extensions.formatMeasure
-import org.breezyweather.common.extensions.formatPercent
 import org.breezyweather.common.extensions.getHour
 import org.breezyweather.common.extensions.getTabletListAdaptiveWidth
 import org.breezyweather.common.utils.helpers.AsyncHelper
@@ -104,6 +99,7 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         val provider = ResourcesProviderFactory.newInstance
         val forecast = weather.nextHourlyForecast.take(5)
         val itemCount = forecast.size
+        val rainForecast = HourlyRainForecast(forecast, weather.minutelyForecast)
         val settings = SettingsManager.getInstance(context)
         val temperatureUnit = settings.getTemperatureUnit(context)
         val minimalIcon = settings.isWidgetUsingMonochromeIcons
@@ -157,7 +153,7 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             widgetItemView.setTitleText("—")
             widgetItemView.setSubtitleText(null)
             widgetItemView.setColor(lightTheme)
-            widgetItemView.setForecastOverview("—", "—", "—", null)
+            widgetItemView.setHourlyRain(rainForecast[i])
             forecast.getOrNull(i)?.let { hourly ->
                 widgetItemView.setTitleText(hourly.date.getHour(location, context))
                 widgetItemView.setSubtitleText(null)
@@ -220,32 +216,6 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                     )
                 )
                 widgetItemView.trendItemView.setHistogramAlpha(if (lightTheme) 0.2f else 0.5f)
-                val amount = hourly.precipitation?.total?.formatMeasure(
-                    context, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
-                ) ?: "—"
-                val probability = hourly.precipitationProbability?.total
-                val chance = probability?.formatPercent(context, UnitWidth.NARROW) ?: "—"
-                val wind = hourly.wind
-                val speed = wind?.speed?.formatMeasure(
-                    context, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
-                ) ?: "—"
-                val arrow = wind?.drawableArrow?.let {
-                    AppCompatResources.getDrawable(context, it)?.mutate()?.apply {
-                        setTint(wind?.takeIf { w -> w.speed != null }?.getColor(context)
-                            ?: ContextCompat.getColor(context, if (lightTheme) R.color.colorTextDark else R.color.colorTextLight))
-                    }
-                }
-                val sustained = wind?.speed
-                val gust = wind?.gusts?.takeIf { sustained != null && it > sustained }
-                widgetItemView.setForecastOverview(
-                    amount,
-                    chance,
-                    speed,
-                    arrow,
-                    gust?.formatValue(context),
-                    wind?.getGustsColor(context) ?: Color.TRANSPARENT,
-                    chancePercent = probability?.inPercent?.toFloat()
-                )
             }
         }
         return drawableView

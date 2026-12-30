@@ -31,6 +31,7 @@ import org.breezyweather.common.extensions.dpToPx
 import org.breezyweather.common.extensions.getTypefaceFromTextAppearance
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
 import org.breezyweather.ui.common.widgets.trend.item.ForecastOverviewRows
+import org.breezyweather.ui.common.widgets.trend.item.HourlyRainBars
 
 /**
  * Widget item view.
@@ -216,6 +217,10 @@ class WidgetItemView @JvmOverloads constructor(
         chancePercent: Float? = null,
     ) {
         overviewRows.set(amount, chance, speed, arrow, gust, gustColor, chancePercent)
+    }
+
+    internal fun setHourlyRain(bars: HourlyRainBars) {
+        overviewRows.setHourlyRain(bars)
     }
 
     companion object {

@@ -38,12 +38,15 @@ import org.breezyweather.domain.weather.model.getColor
 import org.breezyweather.domain.weather.model.getGustsColor
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
+import org.breezyweather.ui.common.widgets.trend.item.HourlyRainBars
+import org.breezyweather.ui.common.widgets.trend.item.HourlyRainForecast
 import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
 import org.breezyweather.ui.theme.ThemeManager
 import org.breezyweather.ui.theme.resource.ResourceHelper
 import org.breezyweather.ui.theme.resource.providers.ResourceProvider
 import org.breezyweather.ui.theme.weatherView.WeatherViewController
 import org.breezyweather.unit.formatting.UnitWidth
+import org.breezyweather.unit.precipitation.Precipitation.Companion.millimeters
 import org.breezyweather.unit.temperature.TemperatureUnit
 import java.util.Date
 import kotlin.math.max
@@ -62,6 +65,11 @@ class HourlyTemperatureAdapter(
 ) : AbsHourlyTrendAdapter(activity, location) {
     private val mResourceProvider: ResourceProvider = provider
     private val hours = overviewHours ?: location.weather!!.nextHourlyForecast
+    private val rainForecast = if (combinedOverview) {
+        HourlyRainForecast(hours, location.weather?.minutelyForecast.orEmpty())
+    } else {
+        null
+    }
     private val mTemperatures: Array<Float?>
     private var mHighestTemperature: Float? = null
     private var mLowestTemperature: Float? = null
@@ -102,11 +110,11 @@ class HourlyTemperatureAdapter(
                 missingIconVisibility = View.INVISIBLE
             )
             val p = hourly.precipitationProbability?.total
-            if (showPrecipitationProbability && hourly.precipitationProbability?.total != null) {
+            if (!combinedOverview && showPrecipitationProbability && p != null) {
                 talkBackBuilder.append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
                     .append(activity.getString(R.string.precipitation_probability))
                     .append(activity.getString(R.string.colon_separator))
-                    .append(hourly.precipitationProbability!!.total!!.formatPercent(activity, UnitWidth.NARROW))
+                    .append(p.formatPercent(activity, UnitWidth.NARROW))
             }
             mPolylineAndHistogramView.setData(
                 buildTemperatureArrayForItem(mTemperatures, position),
@@ -151,12 +159,10 @@ class HourlyTemperatureAdapter(
             )
             mPolylineAndHistogramView.setHistogramAlpha(if (lightTheme) 0.2f else 0.5f)
             if (combinedOverview) {
-                val amount = hourly.precipitation?.total?.formatMeasure(
-                    activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
+                val bars = rainForecast?.get(position) ?: HourlyRainBars.Missing
+                val amount = bars.amount?.millimeters?.formatMeasure(
+                    activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.LONG
                 ) ?: "—"
-                val chance = if (historical) {
-                    activity.getString(R.string.rainshine_past)
-                } else p?.formatPercent(activity, UnitWidth.NARROW) ?: "—"
                 val speed = hourly.wind?.speed?.formatMeasure(
                     activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
                 ) ?: "—"
@@ -169,10 +175,11 @@ class HourlyTemperatureAdapter(
                 val wind = hourly.wind
                 val sustained = wind?.speed
                 val gust = wind?.gusts?.takeIf { sustained != null && it > sustained }
-                hourlyItem.setForecastOverview(amount, chance, speed, arrow,
-                    gust?.formatValue(activity), wind?.getGustsColor(activity) ?: Color.TRANSPARENT
+                hourlyItem.setHourlyRain(
+                    bars, speed, arrow, gust?.formatValue(activity), wind?.getGustsColor(activity) ?: Color.TRANSPARENT
                 )
-                talkBackBuilder.append(". Precipitation: $amount. ${if (historical) chance else "Chance: $chance"}. Wind: $speed.")
+                if (historical) talkBackBuilder.append(". ").append(activity.getString(R.string.rainshine_past))
+                talkBackBuilder.append(". Precipitation: $amount. Wind: $speed.")
                 gust?.let { talkBackBuilder.append(" Gust: ${it.formatMeasure(activity, unitWidth = UnitWidth.LONG)}.") }
                 hourlyItem.contentDescription = talkBackBuilder.toString()
                 hourlyItem.setOnClickListener(null)

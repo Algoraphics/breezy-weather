@@ -154,11 +154,14 @@ class HourlyTrendItemView @JvmOverloads constructor(
         overviewRows.draw(canvas, measuredWidth, mContentColor)
     }
 
-    fun setForecastOverview(
-        amount: String, chance: String, speed: String, arrow: Drawable?,
-        gust: String? = null, gustColor: Int = android.graphics.Color.TRANSPARENT,
+    internal fun setHourlyRain(
+        bars: HourlyRainBars,
+        speed: String,
+        arrow: Drawable?,
+        gust: String?,
+        gustColor: Int,
     ) {
-        overviewRows.set(amount, chance, speed, arrow, gust, gustColor)
+        overviewRows.setHourlyRain(bars, speed, arrow, gust, gustColor)
         requestLayout()
         invalidate()
     }
