@@ -197,10 +197,15 @@ class DailyTrendItemView @JvmOverloads constructor(
     }
 
     fun setForecastOverview(
-        amount: String, chance: String, speed: String, arrow: Drawable?,
-        gust: String? = null, gustColor: Int = android.graphics.Color.TRANSPARENT,
+        amount: String,
+        chance: String,
+        speed: String,
+        arrow: Drawable?,
+        gust: String? = null,
+        gustColor: Int = android.graphics.Color.TRANSPARENT,
+        chancePercent: Float? = null,
     ) {
-        overviewRows.set(amount, chance, speed, arrow, gust, gustColor)
+        overviewRows.set(amount, chance, speed, arrow, gust, gustColor, chancePercent)
         requestLayout()
         invalidate()
     }

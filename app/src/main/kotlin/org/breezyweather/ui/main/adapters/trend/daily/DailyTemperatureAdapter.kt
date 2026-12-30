@@ -209,9 +209,14 @@ class DailyTemperatureAdapter(
                 val sustained = average?.wind?.speed ?: daily.fullDayWind?.speed
                 val gust = daily.peakReportedGust(location.weather!!.hourlyForecast, location.timeZone)
                     ?.takeIf { sustained != null && it > sustained }
-                dailyItem.setForecastOverview(amount, chance, averageSpeed, arrow,
+                dailyItem.setForecastOverview(
+                    amount,
+                    chance,
+                    averageSpeed,
+                    arrow,
                     gust?.formatValue(activity),
-                    gust?.let { Wind(gusts = it).getGustsColor(activity) } ?: Color.TRANSPARENT
+                    gust?.let { Wind(gusts = it).getGustsColor(activity) } ?: Color.TRANSPARENT,
+                    chancePercent = p?.takeUnless { historical }?.inPercent?.toFloat()
                 )
                 talkBackBuilder.append(". Precipitation: $amount. ${if (historical) chance else "Maximum reported chance: $chance"}. Average wind: $averageSpeed.")
                 gust?.let { talkBackBuilder.append(" Peak gust: ${it.formatMeasure(activity, unitWidth = UnitWidth.LONG)}.") }

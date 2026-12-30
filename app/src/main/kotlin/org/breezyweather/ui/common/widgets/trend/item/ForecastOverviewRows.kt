@@ -57,6 +57,7 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
 
     companion object {
         private const val BOTTOM_PADDING_REDUCTION_DP = 3f
+        private val rainBlue = Color.rgb(53, 145, 230)
         private fun textPaint(context: Context, compact: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
             textSize = (context.dpToPx(if (compact) 10f else 12f) * context.fontScaleToApply).toFloat()
@@ -208,7 +209,7 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
             } else {
                 maxOf(context.dpToPx(2f), rainHeight * (rate / bars.scale).toFloat())
             }
-            paint.color = Color.rgb(53, 145, 230)
+            paint.color = rainBlue
             paint.alpha = if (rate == 0.0) 80 else 255
             canvas.drawRoundRect(left, rainBottom - height, right, rainBottom, inset, inset, paint)
         }
@@ -230,9 +231,14 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         val textWidth = paint.measureText(chance)
         val fittedWidth = minOf(textWidth, available)
         val left = (width - clusterWidth - gap - fittedWidth) / 2f
+        paint.textScaleX = if (textWidth > available) available / textWidth else 1f
+        canvas.drawText(chance, left + fittedWidth / 2f, chanceBaseline, paint)
+        paint.textScaleX = 1f
+
         val metrics = paint.fontMetrics
         val centerY = chanceBaseline + (metrics.top + metrics.bottom) / 2f
-        val centerX = left + clusterWidth / 2f
+        val centerX = left + fittedWidth + gap + clusterWidth / 2f
+        paint.color = rainBlue
         if (rainDropCount <= 2) {
             drawRainDropRow(canvas, centerX, centerY - dropHeight / 2f, rainDropCount, dropWidth, dropHeight)
         } else {
@@ -240,9 +246,6 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
             drawRainDropRow(canvas, centerX, centerY - dropHeight - rowGap / 2f, rainDropCount - 2, dropWidth, dropHeight)
             drawRainDropRow(canvas, centerX, centerY + rowGap / 2f, 2, dropWidth, dropHeight)
         }
-        paint.textScaleX = if (textWidth > available) available / textWidth else 1f
-        canvas.drawText(chance, left + clusterWidth + gap + fittedWidth / 2f, chanceBaseline, paint)
-        paint.textScaleX = 1f
     }
 
     private fun drawRainDropRow(
