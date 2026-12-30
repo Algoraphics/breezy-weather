@@ -37,7 +37,7 @@ jobs:
       - name: Test daily summary and defaults
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash rainshine/tests/run-gradle.sh unit :app:testBasicDebugUnitTest --tests "org.breezyweather.RainshineDailySummaryTest" --tests "org.breezyweather.RainshineForecastExtensionTest" --tests "org.breezyweather.RainshineNavigationGestureTest" --tests "org.breezyweather.option.appearance.DailyTrendDisplayTest" --no-daemon --build-cache
+        run: bash rainshine/tests/run-gradle.sh unit :app:testBasicDebugUnitTest --tests "org.breezyweather.RainshineDailySummaryTest" --tests "org.breezyweather.RainshineForecastExtensionTest" --tests "org.breezyweather.RainshineNavigationGestureTest" --tests "org.breezyweather.RainshineNwsGridCellTest" --tests "org.breezyweather.option.appearance.DailyTrendDisplayTest" --no-daemon --build-cache
       - name: Align, sign and verify APKs
         run: |
           mkdir -p dist

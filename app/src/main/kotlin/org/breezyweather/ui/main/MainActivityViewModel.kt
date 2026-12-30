@@ -30,6 +30,14 @@ import breezyweather.domain.location.model.Location
 import com.google.maps.android.SphericalUtil
 import com.google.maps.android.model.LatLng
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.rx3.awaitFirstOrElse
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
@@ -40,6 +48,7 @@ import org.breezyweather.common.activities.BreezyViewModel
 import org.breezyweather.common.activities.livedata.BusLiveData
 import org.breezyweather.common.extensions.hasPermission
 import org.breezyweather.common.extensions.launchIO
+import org.breezyweather.common.extensions.roundDecimals
 import org.breezyweather.common.source.RefreshError
 import org.breezyweather.common.utils.helpers.SnackbarHelper
 import org.breezyweather.domain.location.model.applyPreferredForecastSource
@@ -49,6 +58,8 @@ import org.breezyweather.domain.settings.CurrentLocationStore
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.sources.RefreshHelper
 import org.breezyweather.sources.SourceManager
+import org.breezyweather.sources.nws.NwsGridCell
+import org.breezyweather.sources.nws.NwsServiceStub
 import org.breezyweather.ui.main.utils.RefreshErrorType
 import org.breezyweather.ui.main.utils.StatementManager
 import java.util.Date
@@ -559,8 +570,30 @@ class MainActivityViewModel @Inject constructor(
                         context
                     )
                     if (locationWithInfo.hasValidCountryCode) {
-                        val configuredLocation = locationWithInfo.copy(needsGeocodeRefresh = true)
+                        var configuredLocation = locationWithInfo.copy(needsGeocodeRefresh = true)
                             .applyPreferredForecastSource(context, sourceManager)
+                        if (exactPoint && configuredLocation.forecastSource == "nws") {
+                            val nws = sourceManager.getWeatherSource("nws") as? NwsServiceStub
+                            val gridParameters = nws?.let { lookupNwsGrid(context, it, configuredLocation) }
+                            val selectedGrid = NwsGridCell.from(gridParameters)
+                            if (nws == null || gridParameters == null || selectedGrid == null) {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                    Toast.makeText(context, R.string.rainshine_grid_unavailable, Toast.LENGTH_SHORT).show()
+                                }
+                                return@launchIO
+                            }
+                            val saved = findSavedNwsGrid(context, nws, selectedGrid)
+                            if (saved != null) {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                    showSavedMapLocation(context, saved)
+                                }
+                                return@launchIO
+                            }
+                            configuredLocation = configuredLocation.copy(
+                                parameters = configuredLocation.parameters + ("nws" to
+                                    (configuredLocation.parameters["nws"].orEmpty() + gridParameters))
+                            )
+                        }
                         val readyLocation = if (configuredLocation.isTimeZoneInvalid) {
                             configuredLocation.copy(timeZone = refreshHelper.getTimeZoneForLocation(context, configuredLocation))
                         } else {
@@ -603,20 +636,66 @@ class MainActivityViewModel @Inject constructor(
         }
     }
 
-    // Map taps are imprecise, so recognize the nearest fixed favorite within
-    // roughly one city block, without merging all points in the same city.
-    // A moving current-position item is not a saved fixed point.
+    // For non-NWS sources only identical persisted coordinates are duplicates.
+    // No geographic distance cutoff: two nearby points may have distinct forecasts.
     private fun jumpToExistingMapLocation(context: Context, latitude: Double, longitude: Double): Boolean {
-        val point = LatLng(latitude, longitude)
-        val match = validLocationList.value.asSequence()
-            .filter { !it.isCurrentPosition && it.isUsable }
-            .map { it to SphericalUtil.computeDistanceBetween(point, LatLng(it.latitude, it.longitude)) }
-            .filter { it.second <= 100.0 }
-            .minByOrNull { it.second }?.first ?: return false
+        val match = validLocationList.value.firstOrNull {
+            !it.isCurrentPosition && it.isUsable &&
+                it.latitude.roundDecimals(6) == latitude.roundDecimals(6) &&
+                it.longitude.roundDecimals(6) == longitude.roundDecimals(6)
+        } ?: return false
+        showSavedMapLocation(context, match)
+        return true
+    }
+
+    private fun showSavedMapLocation(context: Context, match: Location) {
         setLocation(match.formattedId)
         Toast.makeText(context, context.getString(R.string.rainshine_opened_saved_location,
             match.getPlace(context)), Toast.LENGTH_SHORT).show()
-        return true
+    }
+
+    private suspend fun lookupNwsGrid(
+        context: Context,
+        nws: NwsServiceStub,
+        location: Location,
+    ): Map<String, String>? = try {
+        withTimeoutOrNull(8_000L) {
+            nws.requestForecastGrid(context, location).awaitFirstOrElse { emptyMap() }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private suspend fun findSavedNwsGrid(
+        context: Context,
+        nws: NwsServiceStub,
+        selected: NwsGridCell,
+    ): Location? {
+        val currentId = currentLocation.value?.location?.formattedId
+        val favorites = validLocationList.value
+            .filter { !it.isCurrentPosition && it.isUsable && it.forecastSource == "nws" }
+            .sortedBy { if (it.formattedId == currentId) 0 else 1 }
+        val unresolved = mutableListOf<Location>()
+        for (favorite in favorites) {
+            val cached = NwsGridCell.from(favorite.parameters["nws"])
+                ?: NwsGridCell.from(locationRepository.getLocation(favorite.formattedId)?.parameters?.get("nws"))
+            if (cached == selected) return favorite
+            if (cached == null) unresolved.add(favorite)
+        }
+        // Freshly added favorites may not yet have cached grid parameters. Resolve
+        // those by actual NWS grid lookup, never by geographical proximity.
+        val semaphore = Semaphore(4)
+        return coroutineScope {
+            unresolved.map { favorite ->
+                async {
+                    semaphore.withPermit {
+                        favorite to NwsGridCell.from(lookupNwsGrid(context, nws, favorite))
+                    }
+                }
+            }.awaitAll().firstOrNull { it.second == selected }?.first
+        }
     }
 
     fun swapLocations(from: Int, to: Int) {

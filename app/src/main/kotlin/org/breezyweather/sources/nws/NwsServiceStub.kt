@@ -20,6 +20,7 @@ import android.content.Context
 import breezyweather.domain.location.model.Location
 import breezyweather.domain.source.SourceContinent
 import breezyweather.domain.source.SourceFeature
+import io.reactivex.rxjava3.core.Observable
 import org.breezyweather.BreezyWeather
 import org.breezyweather.BuildConfig
 import org.breezyweather.common.extensions.currentLocale
@@ -88,6 +89,10 @@ abstract class NwsServiceStub(context: Context) :
             else -> PRIORITY_NONE
         }
     }
+
+    /** Forecast grid lookup independent of optional observation stations. */
+    open fun requestForecastGrid(context: Context, location: Location): Observable<Map<String, String>> =
+        requestLocationParameters(context, location)
 
     override val knownAmbiguousCountryCodes: Array<String> = emptyArray()
 }

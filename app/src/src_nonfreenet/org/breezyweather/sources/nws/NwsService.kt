@@ -1012,6 +1012,16 @@ class NwsService @Inject constructor(
             (SourceFeature.CURRENT in features && currentStation.isNullOrEmpty())
     }
 
+    override fun requestForecastGrid(context: Context, location: Location): Observable<Map<String, String>> =
+        mApi.getPoints(userAgent, location.latitude, location.longitude).map {
+            val properties = it.properties ?: throw InvalidLocationException()
+            mapOf(
+                "gridId" to properties.gridId,
+                "gridX" to properties.gridX.toString(),
+                "gridY" to properties.gridY.toString()
+            )
+        }
+
     override fun requestLocationParameters(
         context: Context,
         location: Location,
