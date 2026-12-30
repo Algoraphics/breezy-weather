@@ -5,6 +5,7 @@ package org.breezyweather.ui.map
 
 import android.app.Activity
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -41,6 +42,7 @@ internal class WeatherLayerPanel(
     private val isTopo: () -> Boolean,
     private val selectTopo: (Boolean) -> Unit,
     private val onTimelineLayoutChanged: () -> Unit,
+    private val backdropBackground: ((View, Int, Float) -> Drawable)?,
     initiallyShown: Boolean,
     private val onWeatherCreditChanged: (WeatherMapFrame?) -> Unit,
 ) {
@@ -85,7 +87,7 @@ internal class WeatherLayerPanel(
     // Same tint and corner treatment for both panels so tiles stay in sync.
     private val menu = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        background = panelBackground()
+        background = panelBackground(this)
         elevation = dp(6).toFloat()
         visibility = View.GONE
         setPadding(dp(12), dp(10), dp(12), dp(12))
@@ -103,7 +105,7 @@ internal class WeatherLayerPanel(
 
     private val timeline = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        background = panelBackground()
+        background = panelBackground(this)
         elevation = dp(6).toFloat()
         setPadding(dp(10), dp(5), dp(10), dp(5))
         visibility = View.GONE
@@ -630,7 +632,10 @@ internal class WeatherLayerPanel(
         styleChip(this, false)
     }
 
-    private fun panelBackground() = rounded(0xbb000000.toInt(), 16)
+    private fun panelBackground(panel: View): Drawable {
+        val tint = 0xbb000000.toInt()
+        return backdropBackground?.invoke(panel, tint, dp(16).toFloat()) ?: rounded(tint, 16)
+    }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)

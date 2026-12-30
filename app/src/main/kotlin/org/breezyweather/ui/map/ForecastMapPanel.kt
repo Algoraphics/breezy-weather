@@ -96,11 +96,12 @@ internal class ForecastMapPanel(
     }
 
     private fun initialize(savedInstanceState: Bundle?) {
+        val liveBackdrop = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         try {
             MapLibre.getInstance(activity)
             mapView = MapView(activity, MapLibreMapOptions()
                 .setPrefetchZoomDelta(0)
-                .textureMode(embedded))
+                .textureMode(embedded || liveBackdrop))
         } catch (_: LinkageError) {
             showFallbackControl()
             return
@@ -109,7 +110,15 @@ internal class ForecastMapPanel(
             return
         }
         val view = mapView ?: return
-        root.addView(view, FrameLayout.LayoutParams(-1, -1))
+        val panelBackground = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val backdrop = WeatherMapBackdrop(activity)
+            backdrop.addView(view, FrameLayout.LayoutParams(-1, -1))
+            root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+            backdrop::panelBackground
+        } else {
+            root.addView(view, FrameLayout.LayoutParams(-1, -1))
+            null
+        }
         scrim = View(activity).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -199,6 +208,7 @@ internal class ForecastMapPanel(
                 }
             },
             onTimelineLayoutChanged = ::updateControlsInsets,
+            backdropBackground = panelBackground,
             initiallyShown = !embedded,
             onWeatherCreditChanged = { frame ->
                 weatherCredit = frame
