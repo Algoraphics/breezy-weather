@@ -17,6 +17,7 @@
 package org.breezyweather.ui.main.adapters.trend.hourly
 
 import android.content.Context
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -27,11 +28,13 @@ import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.extensions.formatMeasure
 import org.breezyweather.common.extensions.formatPercent
+import org.breezyweather.common.extensions.formatValue
 import org.breezyweather.common.extensions.getCalendarMonth
 import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.common.options.appearance.DetailScreen
 import org.breezyweather.domain.weather.model.drawableArrow
 import org.breezyweather.domain.weather.model.getColor
+import org.breezyweather.domain.weather.model.getGustsColor
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
 import org.breezyweather.ui.theme.ThemeManager
@@ -148,8 +151,14 @@ class HourlyTemperatureAdapter(
                             ?: activity.getThemeColor(R.attr.colorTitleText))
                     }
                 }
-                hourlyItem.setForecastOverview(amount, chance, speed, arrow)
+                val wind = hourly.wind
+                val sustained = wind?.speed
+                val gust = wind?.gusts?.takeIf { sustained != null && it > sustained }
+                hourlyItem.setForecastOverview(amount, chance, speed, arrow,
+                    gust?.formatValue(activity), wind?.getGustsColor(activity) ?: Color.TRANSPARENT
+                )
                 talkBackBuilder.append(". Precipitation: $amount. Chance: $chance. Wind: $speed.")
+                gust?.let { talkBackBuilder.append(" Gust: ${it.formatMeasure(activity, unitWidth = UnitWidth.LONG)}.") }
                 hourlyItem.contentDescription = talkBackBuilder.toString()
                 hourlyItem.setOnClickListener(null)
                 hourlyItem.isClickable = false

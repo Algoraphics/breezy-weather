@@ -18,24 +18,30 @@ package org.breezyweather.ui.main.adapters.trend.daily
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.Size
 import androidx.appcompat.content.res.AppCompatResources
 import breezyweather.domain.location.model.Location
+import breezyweather.domain.weather.model.Wind
 import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.extensions.formatMeasure
 import org.breezyweather.common.extensions.formatPercent
+import org.breezyweather.common.extensions.formatValue
 import org.breezyweather.common.extensions.getCalendarMonth
 import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.common.options.appearance.DetailScreen
 import org.breezyweather.domain.weather.model.averageWind
 import org.breezyweather.domain.weather.model.drawableArrow
 import org.breezyweather.domain.weather.model.getColor
+import org.breezyweather.domain.weather.model.getGustsColor
 import org.breezyweather.domain.weather.model.fullDayPrecipitation
 import org.breezyweather.domain.weather.model.hasCompletePrecipitation
+import org.breezyweather.domain.weather.model.fullDayWind
+import org.breezyweather.domain.weather.model.peakReportedGust
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
 import org.breezyweather.ui.theme.ThemeManager
@@ -190,8 +196,15 @@ class DailyTemperatureAdapter(
                             ?: activity.getThemeColor(R.attr.colorTitleText))
                     }
                 }
-                dailyItem.setForecastOverview(amount, chance, averageSpeed, arrow)
+                val sustained = average?.wind?.speed ?: daily.fullDayWind?.speed
+                val gust = daily.peakReportedGust(location.weather!!.hourlyForecast, location.timeZone)
+                    ?.takeIf { sustained != null && it > sustained }
+                dailyItem.setForecastOverview(amount, chance, averageSpeed, arrow,
+                    gust?.formatValue(activity),
+                    gust?.let { Wind(gusts = it).getGustsColor(activity) } ?: Color.TRANSPARENT
+                )
                 talkBackBuilder.append(". Precipitation: $amount. Maximum reported chance: $chance. Average wind: $averageSpeed.")
+                gust?.let { talkBackBuilder.append(" Peak gust: ${it.formatMeasure(activity, unitWidth = UnitWidth.LONG)}.") }
                 dailyItem.contentDescription = talkBackBuilder.toString()
                 dailyItem.setOnClickListener(null)
                 dailyItem.isClickable = false

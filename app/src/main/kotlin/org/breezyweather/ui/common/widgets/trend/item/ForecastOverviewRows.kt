@@ -5,6 +5,9 @@ package org.breezyweather.ui.common.widgets.trend.item
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.RectF
+import androidx.core.graphics.ColorUtils
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import org.breezyweather.R
@@ -16,12 +19,18 @@ import kotlin.math.roundToInt
 
 internal class ForecastOverviewRows(private val context: Context) {
     private val paint = textPaint(context)
+    private val gustPaint = makeGustPaint(context)
+    private val gustHeight = measureGustHeight(context)
+    private val gustPaddingHorizontal = context.dpToPx(6f)
     private val gap = context.dpToPx(2f)
     private val arrowSize = context.dpToPx(16f).toInt()
     private var enabled = false
     private var amount = ""
     private var chance = ""
     private var speed = ""
+    private var gust: String? = null
+    private var gustColor = Color.TRANSPARENT
+    private var gustTop = 0f
     private var arrow: Drawable? = null
     private var amountBaseline = 0f
     private var chanceBaseline = 0f
@@ -36,12 +45,21 @@ internal class ForecastOverviewRows(private val context: Context) {
             typeface = context.getTypefaceFromTextAppearance(R.style.content_text)
         }
 
+        private fun makeGustPaint(context: Context) = textPaint(context).apply {
+            textSize = (context.dpToPx(10f) * context.fontScaleToApply).toFloat()
+        }
+
+        private fun measureGustHeight(context: Context): Float {
+            val metrics = makeGustPaint(context).fontMetrics
+            return metrics.bottom - metrics.top + 2 * context.dpToPx(2f)
+        }
+
         // Reserve the full new row height in addition to the original trend item.
         // The same font metrics, arrow and gaps are used by measureTop/measureBottom.
         fun expandedHeight(context: Context, baseHeightRes: Int): Int {
             val metrics = textPaint(context).fontMetrics
             val extra = 3 * (metrics.bottom - metrics.top) +
-                4 * context.dpToPx(2f) + context.dpToPx(16f).toInt()
+                5 * context.dpToPx(2f) + context.dpToPx(16f).toInt() + measureGustHeight(context)
             return context.resources.getDimensionPixelSize(baseHeightRes) + ceil(extra).toInt() -
                 context.dpToPx(BOTTOM_PADDING_REDUCTION_DP).toInt()
         }
@@ -59,11 +77,13 @@ internal class ForecastOverviewRows(private val context: Context) {
         }
     }
 
-    fun set(amount: String, chance: String, speed: String, arrow: Drawable?) {
+    fun set(amount: String, chance: String, speed: String, arrow: Drawable?, gust: String?, gustColor: Int) {
         enabled = true
         this.amount = amount
         this.chance = chance
         this.speed = speed
+        this.gust = gust
+        this.gustColor = gustColor
         this.arrow = arrow?.apply { setBounds(0, 0, arrowSize, arrowSize) }
     }
 
@@ -87,8 +107,9 @@ internal class ForecastOverviewRows(private val context: Context) {
         val metrics = paint.fontMetrics
         val lineHeight = metrics.bottom - metrics.top
         windBaseline = height - marginBottom - metrics.bottom
-        arrowTop = height - marginBottom - lineHeight - gap - arrowSize
-        return lineHeight + gap * 2 + arrowSize
+        gustTop = height - marginBottom - lineHeight - gap - gustHeight
+        arrowTop = gustTop - gap - arrowSize
+        return lineHeight + gap * 3 + arrowSize + gustHeight
     }
 
     fun draw(canvas: Canvas, width: Int, color: Int) {
@@ -102,7 +123,29 @@ internal class ForecastOverviewRows(private val context: Context) {
             it.draw(canvas)
             canvas.restoreToCount(save)
         }
+        drawGust(canvas, width)
         drawText(canvas, speed, width, windBaseline)
+    }
+
+    private fun drawGust(canvas: Canvas, width: Int) {
+        val value = gust ?: return
+        if (value.isEmpty() || Color.alpha(gustColor) == 0) return
+        val available = (width - context.dpToPx(4f)).coerceAtLeast(1f)
+        val maxTextWidth = (available - 2 * gustPaddingHorizontal).coerceAtLeast(1f)
+        val textWidth = gustPaint.measureText(value)
+        gustPaint.textScaleX = if (textWidth > maxTextWidth) maxTextWidth / textWidth else 1f
+        val pillWidth = maxOf(gustHeight, gustPaint.measureText(value) + 2 * gustPaddingHorizontal)
+            .coerceAtMost(available)
+        val x = width / 2f
+        gustPaint.color = gustColor
+        canvas.drawRoundRect(RectF(x - pillWidth / 2, gustTop, x + pillWidth / 2, gustTop + gustHeight),
+            gustHeight / 2, gustHeight / 2, gustPaint)
+        val opaque = gustColor or Color.BLACK
+        gustPaint.color = if (ColorUtils.calculateContrast(Color.BLACK, opaque) >=
+            ColorUtils.calculateContrast(Color.WHITE, opaque)) Color.BLACK else Color.WHITE
+        val metrics = gustPaint.fontMetrics
+        canvas.drawText(value, x, gustTop + (gustHeight - metrics.bottom - metrics.top) / 2f, gustPaint)
+        gustPaint.textScaleX = 1f
     }
 
     private fun drawText(canvas: Canvas, value: String, width: Int, baseline: Float) {

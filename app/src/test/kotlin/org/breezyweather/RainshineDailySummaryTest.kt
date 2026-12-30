@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import org.breezyweather.domain.weather.model.averageWind
 import org.breezyweather.domain.weather.model.fullDayPrecipitation
 import org.breezyweather.domain.weather.model.fullDayWind
+import org.breezyweather.domain.weather.model.peakReportedGust
 import org.breezyweather.domain.weather.model.hasCompletePrecipitation
 import org.breezyweather.domain.weather.model.nextRainTiming
 import org.breezyweather.domain.weather.model.RainTiming
@@ -20,6 +21,18 @@ import java.util.Date
 import java.util.TimeZone
 
 class RainshineDailySummaryTest {
+    @Test
+    fun peakGustUsesReportedPeriodsAndHoursOfLocalDay() {
+        val daily = Daily(Date(0), day = HalfDay(wind = Wind(gusts = 10.metersPerSecond)))
+        val hourly = listOf(
+            Hourly(Date(0), wind = Wind(gusts = 12.metersPerSecond)),
+            Hourly(Date(86_400_000), wind = Wind(gusts = 40.metersPerSecond))
+        )
+        daily.peakReportedGust(hourly, TimeZone.getTimeZone("UTC")) shouldBe 12.metersPerSecond
+        daily.peakReportedGust(emptyList(), TimeZone.getTimeZone("UTC")) shouldBe 10.metersPerSecond
+        Daily(Date(0)).peakReportedGust(emptyList(), TimeZone.getTimeZone("UTC")) shouldBe null
+    }
+
     private fun rainSample(minute: Int, amount: Double?, interval: Int = 15) =
         Minutely(Date(minute * 60_000L), interval, amount?.millimeters)
 

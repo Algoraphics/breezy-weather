@@ -32,6 +32,7 @@ import org.breezyweather.common.extensions.getWeek
 import org.breezyweather.unit.temperature.TemperatureUnit
 import java.util.Calendar
 import java.util.TimeZone
+import org.breezyweather.unit.speed.Speed
 import org.breezyweather.unit.speed.Speed.Companion.centimetersPerSecond
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -193,4 +194,17 @@ fun Daily.averageWind(hourly: List<Hourly>, timeZone: TimeZone): DailyWindAverag
     }
     val expectedHours = ((nextDay - date.time) / 3_600_000L).toInt().coerceAtLeast(1)
     return DailyWindAverage(Wind(degree = direction, speed = speed), winds.size, expectedHours)
+}
+
+/** Largest reported gust on the local date, from daily periods or available hours. */
+fun Daily.peakReportedGust(hourly: List<Hourly>, timeZone: TimeZone): Speed? {
+    val nextDay = Calendar.getInstance(timeZone).apply {
+        time = date
+        add(Calendar.DAY_OF_YEAR, 1)
+    }.timeInMillis
+    val hourlyPeak = hourly.asSequence()
+        .filter { it.date.time >= date.time && it.date.time < nextDay }
+        .mapNotNull { it.wind?.gusts }
+        .maxOrNull()
+    return listOfNotNull(fullDayWind?.gusts, hourlyPeak).maxOrNull()
 }
