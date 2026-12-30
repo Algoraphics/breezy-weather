@@ -24,8 +24,8 @@ configure<ApplicationExtension> {
 
     defaultConfig {
         applicationId = "com.ethanrabb.weather"
-        versionCode = 60207
-        versionName = "6.2.3-rainshine.5"
+        versionCode = 60208
+        versionName = "6.2.3-rainshine.6"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
