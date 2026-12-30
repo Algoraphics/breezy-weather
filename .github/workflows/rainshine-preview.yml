@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 55
     env:
+      RAINSHINE_CERTIFICATE_SHA256: "bbde060f3473981601850aaa87319da8498e3ecd967e3bd365465836a809a567"
       QUICK_PREVIEW: ${{ (github.event_name == 'workflow_dispatch' && inputs.quick_preview) || contains(github.event.head_commit.message || '', '[quick-preview]') }}
     steps:
       - name: Report preview start
@@ -30,16 +31,6 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             -f state=pending -f context=rainshine/preview \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-      - name: Require the permanent release key
-        if: github.ref == 'refs/heads/main'
-        env:
-          RAINSHINE_KEYSTORE_BASE64: ${{ secrets.RAINSHINE_KEYSTORE_BASE64 }}
-          RAINSHINE_KEYSTORE_PASSWORD: ${{ secrets.RAINSHINE_KEYSTORE_PASSWORD }}
-        run: |
-          if [[ -z "$RAINSHINE_KEYSTORE_BASE64" || -z "$RAINSHINE_KEYSTORE_PASSWORD" ]]; then
-            echo "::error::Configure RAINSHINE_KEYSTORE_BASE64 and RAINSHINE_KEYSTORE_PASSWORD before building on main."
-            exit 1
-          fi
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -50,6 +41,38 @@ jobs:
         with:
           java-version-file: .github/.java-version
           distribution: temurin
+      - name: Verify the permanent release keystore
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAINSHINE_KEYSTORE_BASE64: ${{ secrets.RAINSHINE_KEYSTORE_BASE64 }}
+          RAINSHINE_KEYSTORE_PASSWORD: ${{ secrets.RAINSHINE_KEYSTORE_PASSWORD }}
+        run: |
+          fail() {
+            echo "::error::$1"
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+              -f state=failure -f context=rainshine/signing-preflight -f "description=$1" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+            exit 1
+          }
+          if [[ -z "$RAINSHINE_KEYSTORE_BASE64" || -z "$RAINSHINE_KEYSTORE_PASSWORD" ]]; then
+            fail "One or both Rainshine signing secrets are missing."
+          fi
+          umask 077
+          key="$RUNNER_TEMP/rainshine-preflight.p12"
+          cert="$RUNNER_TEMP/rainshine-preflight.der"
+          trap 'rm -f "$key" "$cert"' EXIT
+          if ! printf '%s' "$RAINSHINE_KEYSTORE_BASE64" | base64 --decode > "$key"; then
+            fail "The keystore secret is not valid base64."
+          fi
+          if ! keytool -exportcert -storetype PKCS12 -keystore "$key" -alias rainshine \
+              -storepass:env RAINSHINE_KEYSTORE_PASSWORD -file "$cert" >/dev/null 2>&1; then
+            fail "Could not read the rainshine certificate with the stored keystore password and alias."
+          fi
+          fingerprint="$(sha256sum "$cert" | cut -d ' ' -f 1)"
+          if [[ "$fingerprint" != "$RAINSHINE_CERTIFICATE_SHA256" ]]; then
+            fail "The stored keystore certificate differs from the expected Rainshine certificate."
+          fi
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
       - name: Test map
@@ -77,10 +100,17 @@ jobs:
       - name: Align, sign and verify APKs
         id: sign
         env:
-          RAINSHINE_CERTIFICATE_SHA256: "bbde060f3473981601850aaa87319da8498e3ecd967e3bd365465836a809a567"
+          GH_TOKEN: ${{ github.token }}
           RAINSHINE_KEYSTORE_BASE64: ${{ github.ref == 'refs/heads/main' && secrets.RAINSHINE_KEYSTORE_BASE64 || '' }}
           RAINSHINE_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.RAINSHINE_KEYSTORE_PASSWORD || '' }}
         run: |
+          fail() {
+            echo "::error::$1"
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+              -f state=failure -f context=rainshine/signing -f "description=$1" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+            exit 1
+          }
           umask 077
           mkdir -p dist
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
@@ -89,7 +119,7 @@ jobs:
           trap 'rm -f "$KEY" "$RUNNER_TEMP"/aligned-*.apk' EXIT
           if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
             ALIAS=rainshine
-            printf '%s' "$RAINSHINE_KEYSTORE_BASE64" | base64 --decode > "$KEY"
+            printf '%s' "$RAINSHINE_KEYSTORE_BASE64" | base64 --decode > "$KEY" || fail "Could not decode the release keystore."
             unset RAINSHINE_KEYSTORE_BASE64
           else
             ALIAS=preview
@@ -99,18 +129,18 @@ jobs:
           signer=""
           for abi in universal arm64-v8a; do
             src="app/build/outputs/apk/basic/release/app-basic-$abi-release-unsigned.apk"
-            [ -f "$src" ] || { ls app/build/outputs/apk/basic/release; exit 1; }
-            "$TOOLS/zipalign" -P 16 -f 4 "$src" "$RUNNER_TEMP/aligned-$abi.apk"
-            "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "$ALIAS" --ks-pass env:RAINSHINE_KEYSTORE_PASSWORD --key-pass env:RAINSHINE_KEYSTORE_PASSWORD --out "dist/Rainshine-$abi-preview.apk" "$RUNNER_TEMP/aligned-$abi.apk"
-            "$TOOLS/apksigner" verify --verbose --print-certs "dist/Rainshine-$abi-preview.apk" | tee "$RUNNER_TEMP/signer-$abi.txt"
+            [ -f "$src" ] || fail "The unsigned $abi APK is missing."
+            "$TOOLS/zipalign" -P 16 -f 4 "$src" "$RUNNER_TEMP/aligned-$abi.apk" || fail "Could not align the unsigned $abi APK."
+            "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "$ALIAS" --ks-pass env:RAINSHINE_KEYSTORE_PASSWORD --key-pass env:RAINSHINE_KEYSTORE_PASSWORD --out "dist/Rainshine-$abi-preview.apk" "$RUNNER_TEMP/aligned-$abi.apk" || fail "apksigner could not sign the $abi APK."
+            "$TOOLS/apksigner" verify --verbose --print-certs "dist/Rainshine-$abi-preview.apk" > "$RUNNER_TEMP/signer-$abi.txt" ||
+              fail "apksigner could not verify the signed $abi APK."
+            cat "$RUNNER_TEMP/signer-$abi.txt"
             digest="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/signer-$abi.txt")"
             if [[ ! "$digest" =~ ^[[:xdigit:]]{64}$ || ( -n "$signer" && "$signer" != "$digest" ) ]]; then
-              echo "::error::Could not verify an identical signing certificate on both APKs."
-              exit 1
+              fail "Could not read an identical signing certificate from both APKs."
             fi
             if [[ "$GITHUB_REF" == "refs/heads/main" && "${digest,,}" != "$RAINSHINE_CERTIFICATE_SHA256" ]]; then
-              echo "::error::The APK signer does not match the permanent Rainshine certificate."
-              exit 1
+              fail "The APK signer differs from the expected permanent Rainshine certificate."
             fi
             signer="$digest"
             "$TOOLS/zipalign" -P 16 -c 4 "dist/Rainshine-$abi-preview.apk"
