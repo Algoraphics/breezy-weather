@@ -16,11 +16,25 @@ import org.breezyweather.domain.weather.model.nextRainTiming
 import org.breezyweather.domain.weather.model.RainTiming
 import org.breezyweather.unit.precipitation.Precipitation.Companion.millimeters
 import org.breezyweather.unit.speed.Speed.Companion.metersPerSecond
+import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
+import org.breezyweather.unit.temperature.TemperatureUnit
 import org.junit.jupiter.api.Test
 import java.util.Date
 import java.util.TimeZone
 
 class RainshineDailySummaryTest {
+    @Test
+    fun forecastGridUsesOnlyFiveDegreeIncrementsInsideBounds() {
+        val fahrenheit = TemperatureUnit.FAHRENHEIT
+        val low = fahrenheit.convertToReference(53.0).toFloat()
+        val high = fahrenheit.convertToReference(59.0).toFloat()
+        val fahrenheitGrid = forecastTemperatureGrid(low, high, fahrenheit)
+        fahrenheitGrid shouldBe listOf(fahrenheit.convertToReference(55.0).toFloat())
+        forecastTemperatureGrid(-60f, 60f, TemperatureUnit.CELSIUS) shouldBe listOf(-50f, 0f, 50f)
+        forecastTemperatureGrid(100f, 100f, TemperatureUnit.CELSIUS) shouldBe emptyList<Float>()
+        forecastTemperatureGrid(null, 100f, TemperatureUnit.CELSIUS) shouldBe emptyList<Float>()
+    }
+
     @Test
     fun peakGustUsesReportedPeriodsAndHoursOfLocalDay() {
         val daily = Daily(Date(0), day = HalfDay(wind = Wind(gusts = 10.metersPerSecond)))

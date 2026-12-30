@@ -37,6 +37,7 @@ import org.breezyweather.domain.weather.model.getColor
 import org.breezyweather.domain.weather.model.getGustsColor
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
+import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
 import org.breezyweather.ui.theme.ThemeManager
 import org.breezyweather.ui.theme.resource.ResourceHelper
 import org.breezyweather.ui.theme.resource.providers.ResourceProvider
@@ -210,9 +211,11 @@ class HourlyTemperatureAdapter(
                 i += 2
             }
         }
-        weather.normals.getOrElse(Date().getCalendarMonth(location)) { null }?.let { normals ->
-            mHighestTemperature = normals.daytimeTemperature?.value?.toFloat()
-            mLowestTemperature = normals.nighttimeTemperature?.value?.toFloat()
+        if (!combinedOverview) {
+            weather.normals.getOrElse(Date().getCalendarMonth(location)) { null }?.let { normals ->
+                mHighestTemperature = normals.daytimeTemperature?.value?.toFloat()
+                mLowestTemperature = normals.nighttimeTemperature?.value?.toFloat()
+            }
         }
         weather.nextHourlyForecast
             .forEach { hourly ->
@@ -247,6 +250,15 @@ class HourlyTemperatureAdapter(
     override fun getDisplayName(context: Context) = context.getString(R.string.tag_temperature)
 
     override fun bindBackgroundForHost(host: TrendRecyclerView) {
+        if (combinedOverview) {
+            val highest = mHighestTemperature
+            val lowest = mLowestTemperature
+            val grid = forecastTemperatureGrid(lowest, highest, temperatureUnit).map {
+                TrendRecyclerView.KeyLine(it, null, null, TrendRecyclerView.KeyLine.ContentPosition.ABOVE_LINE, gridOnly = true)
+            }
+            host.setData(grid, highest ?: 0f, lowest ?: 0f)
+            return
+        }
         val normals = location.weather?.normals?.getOrElse(Date().getCalendarMonth(location)) { null }
         if (normals?.daytimeTemperature == null || normals.nighttimeTemperature == null) {
             host.setData(null, 0f, 0f)

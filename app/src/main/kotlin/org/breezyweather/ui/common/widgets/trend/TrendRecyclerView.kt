@@ -61,6 +61,7 @@ class TrendRecyclerView @JvmOverloads constructor(
         var contentLeft: String?,
         var contentRight: String?,
         var contentPosition: ContentPosition,
+        val gridOnly: Boolean = false,
     ) {
         enum class ContentPosition {
             ABOVE_LINE,
@@ -83,11 +84,12 @@ class TrendRecyclerView @JvmOverloads constructor(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
+        drawKeyLines(canvas, gridOnly = true)
         super.dispatchDraw(canvas)
-        drawKeyLines(canvas)
+        drawKeyLines(canvas, gridOnly = false)
     }
 
-    private fun drawKeyLines(canvas: Canvas) {
+    private fun drawKeyLines(canvas: Canvas, gridOnly: Boolean) {
         if (!mKeyLineVisibility ||
             mKeyLineList == null ||
             mKeyLineList!!.isEmpty() ||
@@ -104,8 +106,10 @@ class TrendRecyclerView @JvmOverloads constructor(
             return
         }
         val dataRange = mHighestData!! - mLowestData!!
+        if (dataRange <= 0f || !dataRange.isFinite()) return
         val boundaryRange = (mDrawingBoundaryBottom - mDrawingBoundaryTop).toFloat()
         for (line in mKeyLineList!!) {
+            if (line.gridOnly != gridOnly) continue
             if (line.value > mHighestData!! || line.value < mLowestData!!) {
                 continue
             }
@@ -113,7 +117,9 @@ class TrendRecyclerView @JvmOverloads constructor(
             mPaint.apply {
                 style = Paint.Style.STROKE
                 strokeWidth = mLineWidth.toFloat()
-                color = mLineColor
+                color = if (gridOnly) {
+                    (mLineColor and 0x00ffffff) or ((Color.alpha(mLineColor) * 0.45f).toInt() shl 24)
+                } else mLineColor
             }
             canvas.drawLine(0f, y.toFloat(), measuredWidth.toFloat(), y.toFloat(), mPaint)
             mPaint.apply {

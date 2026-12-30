@@ -611,6 +611,8 @@ class PolylineAndHistogramView @JvmOverloads constructor(
         max: Float,
         min: Float,
     ): Int {
+        // A constant forecast has no range. Draw it centrally rather than dividing by zero.
+        if (max == min) return (measuredHeight - marginBottom - canvasHeight / 2f).toInt()
         return ((measuredHeight - marginBottom - (canvasHeight * (value - min) / (max - min)))).toInt()
     }
 
