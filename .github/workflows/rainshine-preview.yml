@@ -23,6 +23,13 @@ jobs:
     env:
       QUICK_PREVIEW: ${{ (github.event_name == 'workflow_dispatch' && inputs.quick_preview) || contains(github.event.head_commit.message || '', '[quick-preview]') }}
     steps:
+      - name: Report preview start
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=pending -f context=rainshine/preview \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -104,6 +111,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: bash rainshine/tests/install-smoke.sh
       - name: Publish preview APKs
+        id: publish
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,3 +126,17 @@ jobs:
           fi
           notes="$notes Preview signing can change between builds; this is not the permanent signing key."
           gh release create "$tag" dist/Rainshine-arm64-v8a-preview.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+          echo "release_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_OUTPUT"
+      - name: Report preview result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+          RELEASE_URL: ${{ steps.publish.outputs.release_url }}
+        run: |
+          state=failure
+          target="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ "$JOB_STATUS" = "success" ]; then state=success; fi
+          if [ -n "$RELEASE_URL" ]; then target="$RELEASE_URL"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f "state=$state" -f context=rainshine/preview -f "target_url=$target"
