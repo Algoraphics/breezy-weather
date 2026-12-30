@@ -59,6 +59,7 @@ import org.breezyweather.common.source.RefreshError
 import org.breezyweather.common.utils.helpers.SnackbarHelper
 import org.breezyweather.domain.location.model.applyPreferredForecastSource
 import org.breezyweather.domain.location.model.getPlace
+import org.breezyweather.domain.location.model.isCloseTo
 import org.breezyweather.domain.settings.CurrentLocationStore
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.sources.RefreshHelper
@@ -744,6 +745,45 @@ class MainActivityViewModel @Inject constructor(
 
     private val mapPinMutex = Mutex()
 
+    private suspend fun resolveForecastPoint(context: Context, point: Location): Location? = withContext(Dispatchers.IO) {
+        val geocoder = sourceManager.getReverseGeocodingSource(BuildConfig.DEFAULT_GEOCODING_SOURCE)
+            ?: return@withContext null
+        val resolved = refreshHelper.requestReverseGeocoding(geocoder, point, context)
+        if (!resolved.hasValidCountryCode) return@withContext null
+        val configured = resolved.copy(needsGeocodeRefresh = true)
+            .applyPreferredForecastSource(context, sourceManager)
+        if (configured.isTimeZoneInvalid) {
+            configured.copy(timeZone = refreshHelper.getTimeZoneForLocation(context, configured))
+        } else {
+            configured
+        }
+    }
+
+    /** Preserve the location-management action for external geo links. */
+    fun askToAddLocation(context: Context, latitude: Double, longitude: Double) {
+        val point = Location(latitude = latitude, longitude = longitude)
+        if (validLocationList.value.any { it.isCloseTo(point) }) {
+            SnackbarHelper.showSnackbar(context.getString(R.string.location_message_already_exists))
+            return
+        }
+        viewModelScope.launch {
+            _locationListLoading.value = true
+            try {
+                val location = resolveForecastPoint(context, point) ?: return@launch
+                val added = addLocation(location)
+                SnackbarHelper.showSnackbar(context.getString(
+                    if (added) R.string.location_message_added else R.string.location_message_already_exists
+                ))
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // A failed lookup leaves the location list intact.
+            } finally {
+                _locationListLoading.value = false
+            }
+        }
+    }
+
     fun previewMapLocation(context: Context, latitude: Double, longitude: Double) {
         val point = Location(latitude = latitude, longitude = longitude)
         if (!point.isUsable || jumpToExistingMapLocation(context, latitude, longitude)) return
@@ -756,19 +796,7 @@ class MainActivityViewModel @Inject constructor(
 
             _locationListLoading.value = true
             try {
-                val location = withContext(Dispatchers.IO) {
-                    val geocoder = sourceManager.getReverseGeocodingSource(BuildConfig.DEFAULT_GEOCODING_SOURCE)
-                        ?: return@withContext null
-                    val resolved = refreshHelper.requestReverseGeocoding(geocoder, point, context)
-                    if (!resolved.hasValidCountryCode) return@withContext null
-                    val configured = resolved.copy(needsGeocodeRefresh = true)
-                        .applyPreferredForecastSource(context, sourceManager)
-                    if (configured.isTimeZoneInvalid) {
-                        configured.copy(timeZone = refreshHelper.getTimeZoneForLocation(context, configured))
-                    } else {
-                        configured
-                    }
-                }
+                val location = resolveForecastPoint(context, point)
                 if (location == null) {
                     SnackbarHelper.showSnackbar(context.getString(R.string.rainshine_map_unavailable))
                     return@launch

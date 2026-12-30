@@ -103,6 +103,8 @@ const toolbar = fs.readFileSync('app/src/main/res/menu/activity_main.xml','utf8'
 assert.match(management,/LaunchedEffect\(chosenResult\)[\s\S]*?viewModel\.previewSearchLocation\(location\)/);
 assert.match(mainVm,/fun previewSearchLocation\(location: Location\)[\s\S]*?openForecastPreview\(location\)/);
 assert.equal((mainActivity.match(/viewModel\.previewMapLocation\(this, latitude, longitude\)/g)||[]).length,2);
+assert.match(mainActivity,/ACTION_VIEW -> \{[\s\S]*?viewModel\.askToAddLocation\(/);
+assert.match(mainVm,/fun askToAddLocation\([\s\S]*?addLocation\(location\)/);
 const mapPreview = mainVm.slice(mainVm.indexOf('    fun previewMapLocation('), mainVm.indexOf('    // For non-NWS sources'));
 assert.match(mapPreview,/openForecastPreview\(preview\)/);
 assert.equal(/addLocation\(|appendFavorite\(/.test(mapPreview),false,'Opening a map point should only preview it');
