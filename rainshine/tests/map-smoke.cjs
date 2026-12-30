@@ -112,8 +112,9 @@ const panel = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/Weat
 const catalog = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/WeatherLayerCatalog.kt','utf8');
 assert.equal(native.includes('snapshot {'),false,'No delayed map screenshot for the panels');
 assert.equal((panel.match(/background = panelBackground\(\)/g)||[]).length,2);
-assert.match(panel,/textSize = 16f/);
-assert.match(panel,/status\.text = if \(time\.isBlank\(\)\) name else "\$name · \$time"/);
+assert.match(panel,/rounded\(0xbb000000\.toInt\(\), 16\)/);
+assert.match(panel,/setImageResource\(R\.drawable\.ic_rainshine_jump_to_now\)/);
+assert.match(panel,/ruler\.showFrames\(frames\.map \{ it\.timelineMillis \}, frameIndex\)/);
 assert.match(native,/TileOperation\.EndParse -> weatherLayers\?\.onTileData/);
 assert.match(native,/OnDidFinishRenderingFrameListener \{ fully, _, _ ->/);
 assert.match(panel,/fully && buffer\.tileDataSeen/);

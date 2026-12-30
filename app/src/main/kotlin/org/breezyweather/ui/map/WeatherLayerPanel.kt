@@ -14,7 +14,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.SeekBar
+import android.widget.ImageButton
+import androidx.appcompat.widget.TooltipCompat
 import android.widget.TextView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -32,8 +33,6 @@ import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.RasterSource
 import org.maplibre.android.style.sources.TileSet
-import java.text.DateFormat
-import java.util.Date
 import kotlin.math.roundToInt
 
 internal class WeatherLayerPanel(
@@ -81,7 +80,6 @@ internal class WeatherLayerPanel(
     private var dragging = false
     private var scrubQueued = false
     private var lastScrubRender = 0L
-    private var updatingSlider = false
 
     // A live translucent surface, not a delayed screenshot of the map.
     // Same tint and corner treatment for both panels so tiles stay in sync.
@@ -111,36 +109,23 @@ internal class WeatherLayerPanel(
         visibility = View.GONE
         isClickable = true
     }
-    private val status = TextView(activity).apply {
-        textSize = 16f
-        setTextColor(0xff142637.toInt())
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.END
-    }
     private val diagnostic = TextView(activity).apply {
         textSize = 11f
-        setTextColor(0xff384958.toInt())
+        setTextColor(0xffe5edf4.toInt())
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
         visibility = View.GONE
     }
-    private val nowButton = chip(activity.getString(R.string.rainshine_layer_now))
-    private val previousButton = chip("‹").apply {
-        contentDescription = activity.getString(R.string.rainshine_layer_previous_time)
-        textSize = 20f
+    private val nowButton = ImageButton(activity).apply {
+        setImageResource(R.drawable.ic_rainshine_jump_to_now)
+        setColorFilter(Color.WHITE)
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        isFocusable = true
     }
-    private val nextButton = chip("›").apply {
-        contentDescription = activity.getString(R.string.rainshine_layer_next_time)
-        textSize = 20f
-    }
-    private val seek = SeekBar(activity).apply {
-        max = 0
-        contentDescription = activity.getString(R.string.rainshine_layer_time_slider)
-    }
+    private val ruler = WeatherTimeRuler(activity)
     private val refresh = Runnable {
         if (active() && followNow && selected != WeatherOverlay.NONE) loadFrames(keepExisting = true)
     }
-    private val settle = Runnable { selectFrame(seek.progress, byUser = true) }
     private val scrub = Runnable {
         scrubQueued = false
         if (dragging && active()) {
@@ -176,18 +161,11 @@ internal class WeatherLayerPanel(
             }
         }
 
-        val topRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        topRow.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
-        topRow.addView(nowButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
-        timeline.addView(topRow)
-        timeline.addView(diagnostic)
         val sliderRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        sliderRow.addView(previousButton, LinearLayout.LayoutParams(dp(36), dp(38)))
-        sliderRow.addView(seek, LinearLayout.LayoutParams(0, dp(38), 1f))
-        sliderRow.addView(nextButton, LinearLayout.LayoutParams(dp(36), dp(38)))
+        sliderRow.addView(nowButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        sliderRow.addView(ruler, LinearLayout.LayoutParams(0, dp(69), 1f))
         timeline.addView(sliderRow)
-        previousButton.setOnClickListener { selectFrame(frameIndex - 1, byUser = true) }
-        nextButton.setOnClickListener { selectFrame(frameIndex + 1, byUser = true) }
+        timeline.addView(diagnostic)
         nowButton.setOnClickListener {
             followNow = true
             if (unavailable || frames.isEmpty() || System.currentTimeMillis() - loadedAt > 60_000L) {
@@ -196,38 +174,27 @@ internal class WeatherLayerPanel(
                 selectFrame(WeatherLayerCatalog.nowFrameIndex(frames, System.currentTimeMillis()), byUser = false)
             }
         }
-        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(bar: SeekBar) {
-                dragging = true
-                cancelScrub()
-                lastScrubRender = 0L
-                handler.removeCallbacks(settle)
-                handler.removeCallbacks(refresh)
+        ruler.onScrubStart = {
+            dragging = true
+            cancelScrub()
+            lastScrubRender = 0L
+            handler.removeCallbacks(refresh)
+        }
+        ruler.onScrub = { index ->
+            frameIndex = index
+            followNow = false
+            // Render the most recent drag target at a bounded rate.
+            if (!scrubQueued) {
+                scrubQueued = true
+                val wait = (150L - (SystemClock.uptimeMillis() - lastScrubRender)).coerceAtLeast(0L)
+                handler.postDelayed(scrub, wait)
             }
-            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                if (!fromUser || updatingSlider) return
-                frameIndex = progress.coerceIn(0, (frames.size - 1).coerceAtLeast(0))
-                followNow = false
-                updateStatus()
-                // Coalesce rapid drag positions to the latest requested frame, rather
-                // than queueing intermediate tile loads that are already obsolete.
-                if (dragging) {
-                    if (!scrubQueued) {
-                        scrubQueued = true
-                        val wait = (150L - (SystemClock.uptimeMillis() - lastScrubRender)).coerceAtLeast(0L)
-                        handler.postDelayed(scrub, wait)
-                    }
-                } else {
-                    handler.removeCallbacks(settle)
-                    handler.postDelayed(settle, 180)
-                }
-            }
-            override fun onStopTrackingTouch(bar: SeekBar) {
-                dragging = false
-                cancelScrub()
-                selectFrame(bar.progress, byUser = true)
-            }
-        })
+        }
+        ruler.onScrubEnd = { index ->
+            dragging = false
+            cancelScrub()
+            selectFrame(index, byUser = true)
+        }
         root.addView(timeline, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
         root.addView(menu, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.END))
         timeline.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
@@ -389,7 +356,7 @@ internal class WeatherLayerPanel(
         dragging = false
         cancelScrub()
         handler.removeCallbacks(refresh)
-        handler.removeCallbacks(settle)
+        ruler.cancelTouch()
         clearRendered()
     }
 
@@ -410,7 +377,7 @@ internal class WeatherLayerPanel(
         dragging = false
         cancelScrub()
         handler.removeCallbacks(refresh)
-        handler.removeCallbacks(settle)
+        ruler.cancelTouch()
         clearRendered()
         selected = overlay
         frames = emptyList()
@@ -591,32 +558,22 @@ internal class WeatherLayerPanel(
     }
 
     private fun updateSlider() {
-        updatingSlider = true
-        seek.max = (frames.size - 1).coerceAtLeast(0)
-        seek.progress = frameIndex.coerceIn(0, seek.max)
-        seek.isEnabled = frames.size > 1 && !loading
-        previousButton.isEnabled = seek.isEnabled && frameIndex > 0
-        nextButton.isEnabled = seek.isEnabled && frameIndex < frames.lastIndex
-        previousButton.alpha = if (previousButton.isEnabled) 1f else 0.4f
-        nextButton.alpha = if (nextButton.isEnabled) 1f else 0.4f
-        updatingSlider = false
-        nowButton.text = activity.getString(
-            if (unavailable) R.string.rainshine_layer_retry else R.string.rainshine_layer_now
+        ruler.isEnabled = frames.size > 1 && !loading
+        if (!ruler.isEnabled) ruler.cancelTouch()
+        ruler.showFrames(frames.map { it.timelineMillis }, frameIndex)
+        val label = activity.getString(
+            if (unavailable) R.string.rainshine_layer_retry else R.string.rainshine_jump_to_now
         )
+        nowButton.contentDescription = label
+        TooltipCompat.setTooltipText(nowButton, label)
         nowButton.isEnabled = !loading
-        styleChip(nowButton, followNow)
+        nowButton.alpha = if (loading) 0.45f else 1f
+        nowButton.background = chipBackground(followNow)
         updateStatus()
     }
 
     private fun updateStatus() {
-        // The timestamp describes the visible weather image, not a newer
-        // slider target whose tiles are still being fetched.
         val frame = displayed?.frame ?: frames.getOrNull(frameIndex)
-        val name = choices[selected]?.text?.toString().orEmpty()
-        val time = frame?.timelineMillis?.let {
-            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it))
-        } ?: if (frame != null) activity.getString(R.string.rainshine_layer_time_unknown) else ""
-        status.text = if (time.isBlank()) name else "$name · $time"
         val details = when {
             selected == WeatherOverlay.NONE -> ""
             unavailable -> activity.getString(R.string.rainshine_layer_unavailable) +
@@ -636,10 +593,13 @@ internal class WeatherLayerPanel(
     }
 
     private fun styleChip(button: TextView, selected: Boolean) {
-        button.background = rounded(if (selected) 0xff1767a6.toInt() else 0xffe7edf2.toInt(), 12)
-        button.setTextColor(if (selected) Color.WHITE else 0xff152b40.toInt())
+        button.background = chipBackground(selected)
+        button.setTextColor(Color.WHITE)
         button.isSelected = selected
     }
+
+    private fun chipBackground(selected: Boolean) =
+        rounded(if (selected) 0xff1767a6.toInt() else 0x30ffffff, 12)
 
     private fun row() = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -652,7 +612,7 @@ internal class WeatherLayerPanel(
 
     private fun label(id: Int) = TextView(activity).apply {
         setText(id)
-        setTextColor(0xff455565.toInt())
+        setTextColor(0xffe5edf4.toInt())
         textSize = 12f
         setPadding(dp(2), dp(5), dp(2), dp(5))
     }
@@ -670,7 +630,7 @@ internal class WeatherLayerPanel(
         styleChip(this, false)
     }
 
-    private fun panelBackground() = rounded(0xb3ffffff.toInt(), 16)
+    private fun panelBackground() = rounded(0xbb000000.toInt(), 16)
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
