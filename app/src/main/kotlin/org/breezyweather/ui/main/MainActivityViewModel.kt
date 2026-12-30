@@ -36,6 +36,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.rx3.awaitFirstOrElse
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +60,8 @@ import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.sources.RefreshHelper
 import org.breezyweather.sources.SourceManager
 import org.breezyweather.sources.nws.NwsGridCell
+import org.breezyweather.sources.nws.NwsGridMatch
+import org.breezyweather.sources.nws.classifyNwsGridMatch
 import org.breezyweather.sources.nws.NwsServiceStub
 import org.breezyweather.ui.main.utils.RefreshErrorType
 import org.breezyweather.ui.main.utils.StatementManager
@@ -548,6 +551,8 @@ class MainActivityViewModel @Inject constructor(
     /**
      * Does nothing when the location is invalid
      */
+    private val mapPinMutex = Mutex()
+
     fun askToAddLocation(
         context: Context,
         latitude: Double,
@@ -556,6 +561,10 @@ class MainActivityViewModel @Inject constructor(
     ) {
         val location = Location(latitude = latitude, longitude = longitude)
         if (exactPoint && jumpToExistingMapLocation(context, latitude, longitude)) return
+        if (exactPoint && !mapPinMutex.tryLock()) {
+            Toast.makeText(context, R.string.rainshine_map_grid_checking, Toast.LENGTH_SHORT).show()
+            return
+        }
 
         val duplicate = !exactPoint && validLocationList.value.any { it.isCloseTo(location) }
         if (duplicate) {
@@ -582,12 +591,20 @@ class MainActivityViewModel @Inject constructor(
                                 }
                                 return@launchIO
                             }
-                            val saved = findSavedNwsGrid(context, nws, selectedGrid)
-                            if (saved != null) {
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                    showSavedMapLocation(context, saved)
+                            when (val match = findSavedNwsGrid(context, nws, selectedGrid)) {
+                                is NwsGridMatch.Existing -> {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                        showSavedMapLocation(context, match.favorite)
+                                    }
+                                    return@launchIO
                                 }
-                                return@launchIO
+                                NwsGridMatch.Unknown -> {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                        Toast.makeText(context, R.string.rainshine_grid_unavailable, Toast.LENGTH_SHORT).show()
+                                    }
+                                    return@launchIO
+                                }
+                                NwsGridMatch.Distinct -> Unit
                             }
                             configuredLocation = configuredLocation.copy(
                                 parameters = configuredLocation.parameters + ("nws" to
@@ -631,6 +648,7 @@ class MainActivityViewModel @Inject constructor(
                     }
                 } finally {
                     _locationListLoading.value = false
+                    if (exactPoint) mapPinMutex.unlock()
                 }
             }
         }
@@ -672,30 +690,36 @@ class MainActivityViewModel @Inject constructor(
         context: Context,
         nws: NwsServiceStub,
         selected: NwsGridCell,
-    ): Location? {
+    ): NwsGridMatch<Location> {
         val currentId = currentLocation.value?.location?.formattedId
         val favorites = validLocationList.value
             .filter { !it.isCurrentPosition && it.isUsable && it.forecastSource == "nws" }
             .sortedBy { if (it.formattedId == currentId) 0 else 1 }
-        val unresolved = mutableListOf<Location>()
-        for (favorite in favorites) {
-            val cached = NwsGridCell.from(favorite.parameters["nws"])
-                ?: NwsGridCell.from(locationRepository.getLocation(favorite.formattedId)?.parameters?.get("nws"))
-            if (cached == selected) return favorite
-            if (cached == null) unresolved.add(favorite)
+        val cached = favorites.map { favorite ->
+            favorite to (NwsGridCell.from(favorite.parameters["nws"])
+                ?: NwsGridCell.from(locationRepository.getLocation(favorite.formattedId)?.parameters?.get("nws")))
         }
-        // Freshly added favorites may not yet have cached grid parameters. Resolve
-        // those by actual NWS grid lookup, never by geographical proximity.
+        when (val match = classifyNwsGridMatch(selected, cached)) {
+            is NwsGridMatch.Existing -> return match
+            NwsGridMatch.Distinct -> return match
+            NwsGridMatch.Unknown -> Unit
+        }
+
+        // Limit uncached lookups and fail explicitly instead of creating a
+        // potential duplicate if a saved point's grid cannot be established.
         val semaphore = Semaphore(4)
-        return coroutineScope {
-            unresolved.map { favorite ->
-                async {
-                    semaphore.withPermit {
-                        favorite to NwsGridCell.from(lookupNwsGrid(context, nws, favorite))
+        val resolved = withTimeoutOrNull(10_000L) {
+            coroutineScope {
+                cached.filter { it.second == null }.map { (favorite, _) ->
+                    async {
+                        semaphore.withPermit {
+                            favorite to NwsGridCell.from(lookupNwsGrid(context, nws, favorite))
+                        }
                     }
-                }
-            }.awaitAll().firstOrNull { it.second == selected }?.first
-        }
+                }.awaitAll()
+            }
+        } ?: return NwsGridMatch.Unknown
+        return classifyNwsGridMatch(selected, cached.filter { it.second != null } + resolved)
     }
 
     fun swapLocations(from: Int, to: Int) {
