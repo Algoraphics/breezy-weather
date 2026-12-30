@@ -31,6 +31,7 @@ import org.breezyweather.common.extensions.getCalendarMonth
 import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.common.options.appearance.DetailScreen
 import org.breezyweather.domain.weather.model.drawableArrow
+import org.breezyweather.domain.weather.model.getColor
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.chart.PolylineAndHistogramView
 import org.breezyweather.ui.theme.ThemeManager
@@ -143,7 +144,8 @@ class HourlyTemperatureAdapter(
                 ) ?: "—"
                 val arrow = hourly.wind?.drawableArrow?.let {
                     AppCompatResources.getDrawable(activity, it)?.mutate()?.apply {
-                        setTint(activity.getThemeColor(R.attr.colorTitleText))
+                        setTint(hourly.wind?.takeIf { it.speed != null }?.getColor(activity)
+                            ?: activity.getThemeColor(R.attr.colorTitleText))
                     }
                 }
                 hourlyItem.setForecastOverview(amount, chance, speed, arrow)

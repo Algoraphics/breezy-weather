@@ -33,6 +33,7 @@ import org.breezyweather.common.extensions.getThemeColor
 import org.breezyweather.common.options.appearance.DetailScreen
 import org.breezyweather.domain.weather.model.averageWind
 import org.breezyweather.domain.weather.model.drawableArrow
+import org.breezyweather.domain.weather.model.getColor
 import org.breezyweather.domain.weather.model.fullDayPrecipitation
 import org.breezyweather.domain.weather.model.hasCompletePrecipitation
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
@@ -185,7 +186,8 @@ class DailyTemperatureAdapter(
                 )?.let { if (average?.isPartial == true) "~$it" else it } ?: "—"
                 val arrow = average?.wind?.drawableArrow?.let {
                     AppCompatResources.getDrawable(activity, it)?.mutate()?.apply {
-                        setTint(activity.getThemeColor(R.attr.colorTitleText))
+                        setTint(average?.wind?.takeIf { it.speed != null }?.getColor(activity)
+                            ?: activity.getThemeColor(R.attr.colorTitleText))
                     }
                 }
                 dailyItem.setForecastOverview(amount, chance, averageSpeed, arrow)
