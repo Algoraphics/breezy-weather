@@ -23,6 +23,9 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.MotionEvent
+import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -50,6 +53,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.isVisible
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
@@ -86,6 +92,12 @@ import org.breezyweather.sources.SourceManager
 import org.breezyweather.ui.common.composables.AlertDialogConfirmOnly
 import org.breezyweather.ui.common.composables.AlertDialogNoPadding
 import org.breezyweather.ui.common.composables.LocationPreference
+import org.breezyweather.ui.common.widgets.ForecastSwipeDestination
+import org.breezyweather.ui.common.widgets.forecastSwipeDestination
+import org.breezyweather.ui.common.widgets.forecastLayerOffset
+import org.breezyweather.ui.map.ForecastMapPanel
+import org.breezyweather.ui.map.MapEdgeBackGesture
+import org.breezyweather.ui.map.RasterForecastMapActivity
 import org.breezyweather.ui.main.dialogs.LicenseComplianceDialog
 import org.breezyweather.ui.main.fragments.HomeFragment
 import org.breezyweather.ui.main.fragments.ManagementFragment
@@ -109,6 +121,24 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var viewModel: MainActivityViewModel
+
+    // Both phone pages are live layers over the stationary Home fragment.
+    private var layerDestination: ForecastSwipeDestination? = null
+    private var layerOpened = false
+    private var layerProgress = 0f
+    private var layerAnimationGeneration = 0
+    private var embeddedMap: ForecastMapPanel? = null
+    private var restoredMapState: Bundle? = null
+    private val mapEdgeBack by lazy { MapEdgeBackGesture(this) }
+    private val layerBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (ViewCompat.getRootWindowInsets(binding.root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+                WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+            } else {
+                dismissForecastLayer()
+            }
+        }
+    }
 
     private val _dialogPerLocationSettingsOpen = MutableStateFlow(false)
     val dialogPerLocationSettingsOpen = _dialogPerLocationSettingsOpen.asStateFlow()
@@ -148,7 +178,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
                 if (latitude.isFinite() && longitude.isFinite() &&
                     latitude in -90.0..90.0 && longitude in -180.0..180.0
                 ) {
-                    setManagementFragmentVisibility(false)
+                    if (layerDestination != null) dismissForecastLayer() else setManagementFragmentVisibility(false)
                     viewModel.askToAddLocation(this, latitude, longitude, exactPoint = true)
                 }
             }
@@ -250,8 +280,13 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
         initModel(savedInstanceState == null)
         initView()
-
-        if (viewModel.validLocationList.value.isEmpty()) {
+        onBackPressedDispatcher.addCallback(this, layerBackCallback)
+        restoredMapState = savedInstanceState?.getBundle("rainshine_map_state")
+        val restoredLayer = savedInstanceState?.getString("rainshine_open_layer")
+            ?.let { runCatching { ForecastSwipeDestination.valueOf(it) }.getOrNull() }
+        if (binding.drawerLayout == null && restoredLayer != null) {
+            openForecastLayer(restoredLayer, animate = false)
+        } else if (viewModel.validLocationList.value.isEmpty()) {
             setManagementFragmentVisibility(true)
         } else if (viewModel.validLocationList.value.size == 1 && isLandscape && isDrawerLayoutVisible) {
             setManagementFragmentVisibility(false)
@@ -293,6 +328,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
     override fun onStart() {
         super.onStart()
+        if (layerDestination == ForecastSwipeDestination.MAP) embeddedMap?.onStart()
 
         if (BreezyWeather.instance.isImpersonatingBreezyWeather) {
             viewModel.emptyLocationListFake()
@@ -318,7 +354,37 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (layerDestination == ForecastSwipeDestination.MAP) embeddedMap?.onResume()
+    }
+
+    override fun onPause() {
+        embeddedMap?.onPause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        embeddedMap?.onStop()
+        super.onStop()
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        embeddedMap?.onLowMemory()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (layerOpened) layerDestination?.let { outState.putString("rainshine_open_layer", it.name) }
+        embeddedMap?.let { map ->
+            outState.putBundle("rainshine_map_state", Bundle().also { map.saveState(it) })
+        }
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onDestroy() {
+        embeddedMap?.onDestroy()
+        embeddedMap = null
         super.onDestroy()
         supportFragmentManager.unregisterFragmentLifecycleCallbacks(fragmentsLifecycleCallback)
         EventBus.instance
@@ -691,6 +757,10 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
 
+        if (requestCode == ForecastMapPanel.LOCATION_PERMISSION) {
+            if (layerDestination == ForecastSwipeDestination.MAP) embeddedMap?.onRequestPermissionsResult(requestCode, grantResults)
+            return
+        }
         if (requestCode == PERMISSION_CODE_LOCATION_ACCESS) {
             viewModel.updateWithUpdatingChecking(
                 triggeredByUser = false,
@@ -761,10 +831,15 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             return
         }
 
-        if (isOrWillManagementFragmentVisible) {
-            findManagementFragment()?.setSystemBarStyle()
+        if (layerOpened && layerDestination == ForecastSwipeDestination.MAP) {
+            embeddedMap?.applyWindowStyle()
         } else {
-            findHomeFragment()?.setSystemBarStyle()
+            embeddedMap?.releaseWindowStyle()
+            if (isOrWillManagementFragmentVisible) {
+                findManagementFragment()?.setSystemBarStyle()
+            } else {
+                findHomeFragment()?.setSystemBarStyle()
+            }
         }
     }
 
@@ -780,13 +855,10 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
     private val isOrWillManagementFragmentVisible: Boolean
         get() = binding.drawerLayout?.isUnfold
-            ?: findManagementFragment()?.let { !it.isRemoving }
-            ?: false
+            ?: (layerOpened && layerDestination == ForecastSwipeDestination.LOCATIONS)
 
     val isManagementFragmentVisible: Boolean
-        get() = binding.drawerLayout?.isUnfold
-            ?: findManagementFragment()?.isVisible
-            ?: false
+        get() = isOrWillManagementFragmentVisible
 
     val isDrawerLayoutVisible: Boolean
         get() = binding.drawerLayout?.isVisible ?: false
@@ -797,32 +869,194 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             drawerLayout.isUnfold = visible
             return
         }
-        if (visible == isOrWillManagementFragmentVisible) return
-        if (!visible) {
-            supportFragmentManager.popBackStack()
-            return
+        if (visible) openForecastLayer(ForecastSwipeDestination.LOCATIONS)
+        else if (layerDestination == ForecastSwipeDestination.LOCATIONS) dismissForecastLayer()
+    }
+
+    private fun layerContainer(destination: ForecastSwipeDestination): ViewGroup =
+        findViewById(if (destination == ForecastSwipeDestination.LOCATIONS) {
+            R.id.rainshine_locations_layer
+        } else {
+            R.id.rainshine_map_layer
+        })
+
+    private fun layerWidth(view: View): Float =
+        (view.width.takeIf { it > 0 } ?: binding.root.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels).toFloat().coerceAtLeast(1f)
+
+    private fun layerOffset(destination: ForecastSwipeDestination, view: View, progress: Float): Float =
+        forecastLayerOffset(destination, layerWidth(view), progress)
+
+    private fun applyLayerProgress(destination: ForecastSwipeDestination, progress: Float) {
+        val view = layerContainer(destination)
+        layerProgress = progress.coerceIn(0f, 1f)
+        view.translationX = layerOffset(destination, view, layerProgress)
+    }
+
+    private fun prepareForecastLayer(destination: ForecastSwipeDestination): ViewGroup? {
+        if (binding.drawerLayout != null || supportFragmentManager.isStateSaved) return null
+        val view = layerContainer(destination)
+        if (layerDestination == destination) return view
+        if (layerDestination != null) hideLayerImmediately()
+        layerDestination = destination
+        layerOpened = false
+        layerProgress = 0f
+        view.visibility = View.VISIBLE
+        view.isClickable = true
+        view.translationX = layerOffset(destination, view, 0f)
+        layerBackCallback.isEnabled = true
+        if (destination == ForecastSwipeDestination.LOCATIONS) {
+            if (findManagementFragment() == null) {
+                supportFragmentManager.beginTransaction()
+                    .add(R.id.rainshine_locations_layer, PushedManagementFragment.getInstance(), TAG_FRAGMENT_MANAGEMENT)
+                    .commitNow()
+            }
+        } else {
+            val location = viewModel.currentLocation.value?.location?.takeIf { it.isUsable }
+            val lat = location?.latitude ?: Double.NaN
+            val lon = location?.longitude ?: Double.NaN
+            val map = embeddedMap ?: ForecastMapPanel(
+                this, lat, lon, restoredMapState, embedded = true,
+                onClose = { dismissForecastLayer() },
+                onSelect = { latitude, longitude ->
+                    dismissForecastLayer()
+                    viewModel.askToAddLocation(this, latitude, longitude, exactPoint = true)
+                },
+                onFallback = { latitude, longitude ->
+                    dismissForecastLayer(animate = false)
+                    openForecastMapActivity.launch(Intent(this, RasterForecastMapActivity::class.java)
+                        .putExtra("latitude", latitude).putExtra("longitude", longitude))
+                }
+            ).also {
+                embeddedMap = it
+                restoredMapState = null
+                view.addView(it.root, ViewGroup.LayoutParams(-1, -1))
+            }
+            map.updateInitialLocation(lat, lon)
+            ViewCompat.requestApplyInsets(map.root)
+            if (isActivityStarted) map.onStart()
+            if (isActivityResumed) map.onResume()
         }
+        return view
+    }
 
-        val transaction = supportFragmentManager
-            .beginTransaction()
-            .setCustomAnimations(
-                R.anim.slide_in_left,
-                R.anim.slide_out_right,
-                R.anim.slide_in_right,
-                R.anim.slide_out_left
-            )
-            .add(
-                R.id.fragment,
-                PushedManagementFragment.getInstance(),
-                TAG_FRAGMENT_MANAGEMENT
-            )
-            .addToBackStack(null)
+    fun previewForecastLayer(direction: Int, progress: Float) {
+        val destination = forecastSwipeDestination(direction) ?: return
+        if (layerOpened) return
+        val view = prepareForecastLayer(destination) ?: return
+        ++layerAnimationGeneration
+        view.animate().cancel()
+        applyLayerProgress(destination, progress)
+    }
 
-        findHomeFragment()?.let {
-            transaction.hide(it)
+    fun cancelForecastLayerPreview() {
+        if (!layerOpened && layerDestination != null) dismissForecastLayer()
+    }
+
+    private fun openForecastLayer(destination: ForecastSwipeDestination, animate: Boolean = true) {
+        val view = prepareForecastLayer(destination) ?: return
+        if (layerOpened && layerProgress == 1f) return
+        layerOpened = true
+        layerBackCallback.isEnabled = true
+        val generation = ++layerAnimationGeneration
+        view.animate().cancel()
+        // Keep the Home animation visible until the actual layer covers it.
+        setHomeAccessible(false)
+        updateSystemBarStyle()
+        if (!animate) {
+            applyLayerProgress(destination, 1f)
+            findHomeFragment()?.setLayerCovered(true)
+        } else {
+            layerProgress = 1f
+            view.animate().translationX(0f).setDuration(220)
+                .withEndAction {
+                    if (generation == layerAnimationGeneration && layerOpened) {
+                        findHomeFragment()?.setLayerCovered(true)
+                    }
+                }.start()
         }
+    }
 
-        transaction.commit()
+    // Inverse swipe while in an open layer: uncover the still-live Home underneath.
+    fun previewLayerDismiss(progress: Float) {
+        val destination = layerDestination ?: return
+        if (!layerOpened) return
+        ++layerAnimationGeneration
+        layerContainer(destination).animate().cancel()
+        findHomeFragment()?.setLayerCovered(false)
+        applyLayerProgress(destination, 1f - progress.coerceIn(0f, 1f))
+    }
+
+    fun cancelLayerDismissPreview() {
+        val destination = layerDestination ?: return
+        if (!layerOpened) return
+        val generation = ++layerAnimationGeneration
+        val view = layerContainer(destination)
+        layerProgress = 1f
+        view.animate().translationX(0f).setDuration(180).withEndAction {
+            if (generation == layerAnimationGeneration && layerOpened) {
+                findHomeFragment()?.setLayerCovered(true)
+            }
+        }.start()
+    }
+
+    private fun dismissForecastLayer(animate: Boolean = true) {
+        val destination = layerDestination ?: return
+        layerOpened = false
+        val generation = ++layerAnimationGeneration
+        val view = layerContainer(destination)
+        view.animate().cancel()
+        findHomeFragment()?.setLayerCovered(false)
+        if (destination == ForecastSwipeDestination.LOCATIONS) {
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+            view.clearFocus()
+        }
+        updateSystemBarStyle()
+        if (!animate) {
+            hideLayerImmediately()
+        } else {
+            view.animate().translationX(layerOffset(destination, view, 0f)).setDuration(220)
+                .withEndAction {
+                    if (generation == layerAnimationGeneration && !layerOpened) hideLayerImmediately()
+                }.start()
+        }
+    }
+
+    private fun hideLayerImmediately() {
+        val destination = layerDestination ?: return
+        ++layerAnimationGeneration
+        val view = layerContainer(destination)
+        view.animate().cancel()
+        view.visibility = View.GONE
+        view.translationX = 0f
+        if (destination == ForecastSwipeDestination.MAP) embeddedMap?.onStop()
+        layerDestination = null
+        layerOpened = false
+        layerProgress = 0f
+        layerBackCallback.isEnabled = false
+        setHomeAccessible(true)
+        findHomeFragment()?.setLayerCovered(false)
+        updateSystemBarStyle()
+    }
+
+    private fun setHomeAccessible(accessible: Boolean) {
+        if (binding.drawerLayout != null) return
+        findViewById<View>(R.id.fragment).importantForAccessibility =
+            if (accessible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+
+    private fun dispatchToMain(event: MotionEvent): Boolean = super.dispatchTouchEvent(event)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val map = embeddedMap
+        return if (layerOpened && layerDestination == ForecastSwipeDestination.MAP && map != null) {
+            mapEdgeBack.dispatch(event, window.decorView.width, window.decorView.height,
+                map.safeTopInset, map.safeBottomInset, ::dispatchToMain,
+                onProgress = ::previewLayerDismiss, onCancelled = ::cancelLayerDismissPreview
+            ) { dismissForecastLayer() }
+        } else {
+            super.dispatchTouchEvent(event)
+        }
     }
 
     private fun findHomeFragment(): HomeFragment? {
@@ -845,6 +1079,10 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
     // main fragment callback.
     override fun onForecastMapClicked() {
+        if (binding.drawerLayout == null) {
+            openForecastLayer(ForecastSwipeDestination.MAP)
+            return
+        }
         val location = viewModel.currentLocation.value?.location
         val intent = Intent(this, org.breezyweather.ui.map.ForecastMapActivity::class.java)
         location?.let {

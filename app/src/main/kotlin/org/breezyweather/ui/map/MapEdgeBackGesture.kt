@@ -21,6 +21,8 @@ internal class MapEdgeBackGesture(context: Context) {
         topInset: Int,
         bottomInset: Int,
         forward: (MotionEvent) -> Boolean,
+        onProgress: (Float) -> Unit = {},
+        onCancelled: () -> Unit = {},
         navigateHome: () -> Unit,
     ): Boolean {
         when (event.actionMasked) {
@@ -45,7 +47,10 @@ internal class MapEdgeBackGesture(context: Context) {
                         candidate = false
                     }
                 }
-                if (consuming) return true
+                if (consuming) {
+                    onProgress(((event.x - downX) / width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                    return true
+                }
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 candidate = false
@@ -56,7 +61,7 @@ internal class MapEdgeBackGesture(context: Context) {
                     val commit = candidate && shouldCommitEdgeBack(event.x - downX, event.y - downY, density)
                     candidate = false
                     consuming = false
-                    if (commit) navigateHome()
+                    if (commit) navigateHome() else onCancelled()
                     return true
                 }
                 candidate = false
@@ -65,6 +70,7 @@ internal class MapEdgeBackGesture(context: Context) {
                 candidate = false
                 if (consuming) {
                     consuming = false
+                    onCancelled()
                     return true
                 }
             }

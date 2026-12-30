@@ -63,14 +63,19 @@ assert.equal(location.href,'rainshine://cancel');
 console.log('Map smoke test passed');
 
 // Verify native vector route and fallback wiring; Android compilation/rendering is tested separately.
-const native = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/ForecastMapActivity.kt','utf8');
+const native = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/ForecastMapPanel.kt','utf8');
+const standalone = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/ForecastMapActivity.kt','utf8');
+const mainActivity = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/main/MainActivity.kt','utf8');
 const manifest = fs.readFileSync('app/src/main/AndroidManifest.xml','utf8');
 const topoStyle = JSON.parse(fs.readFileSync('app/src/main/assets/rainshine-topo-style.json','utf8'));
 assert.match(native,/https:\/\/tiles\.openfreemap\.org\/styles\/liberty/);
 assert.match(native,/setPrefetchZoomDelta\(0\)/);
 assert.match(native,/Gravity\.BOTTOM or Gravity\.END/);
 assert.match(native,/getCurrentLocation\(manager, provider, signal/);
-assert.match(native,/FLAG_ACTIVITY_FORWARD_RESULT/);
+assert.match(standalone,/FLAG_ACTIVITY_FORWARD_RESULT/);
+assert.match(native,/textureMode\(embedded\)/);
+assert.match(mainActivity,/previewForecastLayer/);
+assert.match(mainActivity,/embedded = true/);
 assert.match(manifest,/\.ui\.map\.RasterForecastMapActivity/);
 assert.equal(manifest.includes('ACCESS_BACKGROUND_LOCATION'),false);
 assert.equal(topoStyle.sources.topo.type,'raster');

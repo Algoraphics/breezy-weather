@@ -189,9 +189,15 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         // The opposite direction remains available for saved-location row gestures.
         return SwipeSwitchLayout(requireContext()).apply {
             allowedDirection = SwipeSwitchLayout.SWIPE_DIRECTION_LEFT
+            interactiveLayer = true
             addView(content, android.widget.FrameLayout.LayoutParams(-1, -1))
             setOnSwitchListener(object : SwipeSwitchLayout.OnSwitchListener {
-                override fun onSwiped(swipeDirection: Int, progress: Float) = Unit
+                override fun onSwiped(swipeDirection: Int, progress: Float) {
+                    (activity as? MainActivity)?.previewLayerDismiss(progress)
+                }
+                override fun onCancelled() {
+                    (activity as? MainActivity)?.cancelLayerDismissPreview()
+                }
                 override fun onSwitched(swipeDirection: Int) {
                     if (isAdded && isResumed) {
                         (activity as? MainActivity)?.setManagementFragmentVisibility(false)

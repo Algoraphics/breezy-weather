@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import org.breezyweather.ui.common.widgets.classifyForecastSwipe
 import org.breezyweather.ui.common.widgets.ForecastSwipeDestination
 import org.breezyweather.ui.common.widgets.forecastSwipeDestination
+import org.breezyweather.ui.common.widgets.forecastLayerOffset
 import org.breezyweather.ui.map.canStartEdgeBack
 import org.breezyweather.ui.map.shouldCommitEdgeBack
 import org.breezyweather.ui.common.widgets.committedForecastSwipe
@@ -38,5 +39,14 @@ class RainshineNavigationGestureTest {
         shouldCommitEdgeBack(100f, 10f, 1f) shouldBe true
         shouldCommitEdgeBack(30f, 10f, 1f) shouldBe false
         shouldCommitEdgeBack(-100f, 10f, 1f) shouldBe false
+    }
+
+    @Test
+    fun overlayMovesOverHomeInItsOwnDirection() {
+        forecastLayerOffset(ForecastSwipeDestination.LOCATIONS, 400f, 0f) shouldBe -400f
+        forecastLayerOffset(ForecastSwipeDestination.LOCATIONS, 400f, .25f) shouldBe -300f
+        forecastLayerOffset(ForecastSwipeDestination.MAP, 400f, .25f) shouldBe 300f
+        forecastLayerOffset(ForecastSwipeDestination.MAP, 400f, 1f) shouldBe 0f
+        forecastLayerOffset(ForecastSwipeDestination.LOCATIONS, 400f, .75f) shouldBe -100f
     }
 }

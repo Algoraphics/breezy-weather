@@ -41,6 +41,8 @@ class SwipeSwitchLayout @JvmOverloads constructor(
     private var target: View? = null
     private var switchListener: OnSwitchListener? = null
     var allowedDirection: Int? = null
+    /** Destination view handles translation; leave this view stationary. */
+    var interactiveLayer = false
     private var pageSwipeListener: OnPagerSwipeListener? = null
     // Retained for the old indicator API, which is no longer shown on the forecast.
     var totalCount = 1
@@ -60,6 +62,7 @@ class SwipeSwitchLayout @JvmOverloads constructor(
     interface OnSwitchListener {
         fun onSwiped(swipeDirection: Int, progress: Float)
         fun onSwitched(swipeDirection: Int)
+        fun onCancelled() = Unit
     }
 
     interface OnPagerSwipeListener {
@@ -77,8 +80,8 @@ class SwipeSwitchLayout @JvmOverloads constructor(
         target?.animate()?.cancel()
         target?.translationX = 0f
         target?.alpha = 1f
-        downX = event.x
-        downY = event.y
+        downX = event.rawX
+        downY = event.rawY
         dragging = false
         swipeDistance = 0f
         val systemGestures = ViewCompat.getRootWindowInsets(this)
@@ -110,8 +113,8 @@ class SwipeSwitchLayout @JvmOverloads constructor(
     private fun recognize(event: MotionEvent): Boolean {
         if (!eligible || event.pointerCount != 1) return false
         if (dragging) return true
-        val dx = event.x - downX
-        val dy = event.y - downY
+        val dx = event.rawX - downX
+        val dy = event.rawY - downY
         when (classifyForecastSwipe(dx, dy, slop.toFloat())) {
             1 -> {
                 val direction = if (dx < 0f) SWIPE_DIRECTION_LEFT else SWIPE_DIRECTION_RIGHT
@@ -130,11 +133,15 @@ class SwipeSwitchLayout @JvmOverloads constructor(
             MotionEvent.ACTION_MOVE -> return recognize(event)
             MotionEvent.ACTION_POINTER_DOWN -> {
                 eligible = false
+                if (dragging) switchListener?.onCancelled()
                 settle()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 eligible = false
-                if (dragging) settle()
+                if (dragging) {
+                    settle()
+                    switchListener?.onCancelled()
+                }
             }
         }
         return false
@@ -150,11 +157,12 @@ class SwipeSwitchLayout @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (recognize(event)) {
-                    swipeDistance = event.x - downX
-                    val progress = (abs(swipeDistance) / trigger).coerceIn(0f, 1f)
-                    // Gentle drag feedback only; the destination itself slides in
-                    // when navigation commits. No fading or previewing another city.
-                    target?.translationX = (swipeDistance * 0.35f).coerceIn(-width * 0.12f, width * 0.12f)
+                    swipeDistance = event.rawX - downX
+                    val fullDistance = if (interactiveLayer) width.toFloat().coerceAtLeast(1f) else trigger
+                    val progress = (abs(swipeDistance) / fullDistance).coerceIn(0f, 1f)
+                    if (!interactiveLayer) {
+                        target?.translationX = (swipeDistance * 0.35f).coerceIn(-width * 0.12f, width * 0.12f)
+                    }
                     switchListener?.onSwiped(
                         if (swipeDistance < 0) SWIPE_DIRECTION_LEFT else SWIPE_DIRECTION_RIGHT,
                         progress
@@ -162,15 +170,18 @@ class SwipeSwitchLayout @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_UP -> {
-                val direction = if (eligible && dragging) committedForecastSwipe(event.x - downX, trigger) else 0
+                val direction = if (eligible && dragging) committedForecastSwipe(event.rawX - downX, trigger) else 0
                 eligible = false
                 settle()
                 if (direction != 0 && (allowedDirection == null || allowedDirection == direction)) {
                     switchListener?.onSwitched(direction)
+                } else {
+                    switchListener?.onCancelled()
                 }
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                 eligible = false
+                if (dragging) switchListener?.onCancelled()
                 settle()
             }
         }
@@ -184,6 +195,7 @@ class SwipeSwitchLayout @JvmOverloads constructor(
     }
 
     fun reset() {
+        if (dragging) switchListener?.onCancelled()
         eligible = false
         dragging = false
         swipeDistance = 0f
@@ -234,3 +246,6 @@ internal fun forecastSwipeDestination(direction: Int): ForecastSwipeDestination?
     SwipeSwitchLayout.SWIPE_DIRECTION_LEFT -> ForecastSwipeDestination.MAP
     else -> null
 }
+
+internal fun forecastLayerOffset(destination: ForecastSwipeDestination, width: Float, progress: Float): Float =
+    (if (destination == ForecastSwipeDestination.LOCATIONS) -1f else 1f) * width * (1f - progress.coerceIn(0f, 1f))

@@ -76,6 +76,7 @@ class HomeFragment : MainModuleFragment() {
 
     private var callback: Callback? = null
     private var lastCurrentLocation: Location? = null
+    private var coveredByLayer = false
 
     interface Callback {
         fun onForecastMapClicked()
@@ -122,7 +123,7 @@ class HomeFragment : MainModuleFragment() {
 
     override fun onResume() {
         super.onResume()
-        weatherView.setDrawable(!isHidden)
+        weatherView.setDrawable(!isHidden && !coveredByLayer)
     }
 
     override fun onPause() {
@@ -139,7 +140,12 @@ class HomeFragment : MainModuleFragment() {
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        weatherView.setDrawable(!hidden)
+        weatherView.setDrawable(!hidden && !coveredByLayer)
+    }
+
+    fun setLayerCovered(covered: Boolean) {
+        coveredByLayer = covered
+        if (::weatherView.isInitialized) weatherView.setDrawable(isResumed && !isHidden && !covered)
     }
 
     override fun setSystemBarStyle() {
@@ -205,6 +211,7 @@ class HomeFragment : MainModuleFragment() {
         // Needed to get the icon to show the correct color depending on dark mode
         binding.toolbar.overflowIcon = ContextCompat.getDrawable(requireContext(), R.drawable.ic_more_vert)
 
+        binding.switchLayout.interactiveLayer = resources.configuration.screenWidthDp < 640
         binding.switchLayout.setOnSwitchListener(switchListener)
         binding.switchLayout.reset()
         binding.indicator.visibility = View.GONE
@@ -431,7 +438,13 @@ class HomeFragment : MainModuleFragment() {
 
     // Swipe right opens Locations; swipe left opens the point forecast map.
     private val switchListener = object : SwipeSwitchLayout.OnSwitchListener {
-        override fun onSwiped(swipeDirection: Int, progress: Float) = Unit
+        override fun onSwiped(swipeDirection: Int, progress: Float) {
+            (activity as? MainActivity)?.previewForecastLayer(swipeDirection, progress)
+        }
+
+        override fun onCancelled() {
+            (activity as? MainActivity)?.cancelForecastLayerPreview()
+        }
 
         override fun onSwitched(swipeDirection: Int) {
             if (!isAdded || isHidden || !isResumed) return
