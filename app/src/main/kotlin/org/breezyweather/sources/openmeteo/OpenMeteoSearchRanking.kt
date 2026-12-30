@@ -63,45 +63,6 @@ internal fun fallbackLookups(query: String): List<GeocodingLookup> {
 private fun termMatches(term: String, word: String) =
     term == word || (term.length >= 3 && word.startsWith(term))
 
-private fun swappedLettersMatch(term: String, word: String): Boolean {
-    if (term.length < 3 || term.length > word.length) return false
-    val index = term.indices.firstOrNull { term[it] != word[it] } ?: return false
-    return index + 1 < term.length &&
-        term[index].isLetter() && term[index + 1].isLetter() &&
-        term[index] == word[index + 1] && term[index + 1] == word[index] &&
-        term.regionMatches(index + 2, word, index + 2, term.length - index - 2)
-}
-
-internal fun hasCityMatch(query: String, candidates: List<OpenMeteoLocationResult>): Boolean {
-    val terms = locationWords(query)
-    return candidates.any { result ->
-        locationWords(result.name).any { name ->
-            terms.any { term -> termMatches(term, name) || swappedLettersMatch(term, name) }
-        }
-    }
-}
-
-/** Retry only when the regular candidates don't contain a match, with a small per-query budget. */
-internal fun spellingLookups(query: String): List<GeocodingLookup> {
-    val qualified = qualifiedLookup(query)
-    val words = locationWords(qualified?.name?.substringBefore(',') ?: query)
-    val suffix = qualified?.name?.substringAfter(',', "")?.trim().orEmpty()
-    val eligible = words.withIndex().filter { it.value.length >= 3 }.sortedBy { it.value.length }
-    val options = eligible.map { (wordIndex, word) ->
-        val positions = (listOf(0, word.lastIndex - 1) + (1 until word.lastIndex)).distinct()
-        positions.filter { i ->
-            word[i].isLetter() && word[i + 1].isLetter() && word[i] != word[i + 1]
-        }.take(3).map { i ->
-            val corrected = word.substring(0, i) + word[i + 1] + word[i] + word.substring(i + 2)
-            val name = words.toMutableList().apply { this[wordIndex] = corrected }.joinToString(" ")
-            GeocodingLookup(if (suffix.isEmpty()) name else "$name, $suffix", qualified?.countryCode)
-        }
-    }
-    return (0..2).asSequence().flatMap { index ->
-        options.asSequence().mapNotNull { it.getOrNull(index) }
-    }.take(3).toList()
-}
-
 private fun OpenMeteoLocationResult.addressWords(): Set<String> {
     val country = countryCode?.uppercase(Locale.ROOT)
     val countryNames = countryAliases.filterValues { it == country }.keys
@@ -122,12 +83,8 @@ internal fun rankLocationResults(query: String, candidates: List<OpenMeteoLocati
             else {
                 val address = result.addressWords()
                 val city = locationWords(result.name)
-                val unmatched = terms.filterNot { term -> address.any { termMatches(term, it) } }
-                when {
-                    unmatched.isEmpty() -> terms.any { term -> city.any { termMatches(term, it) } }
-                    unmatched.size == 1 -> city.any { swappedLettersMatch(unmatched.single(), it) }
-                    else -> false
-                }
+                terms.all { term -> address.any { termMatches(term, it) } } &&
+                    terms.any { term -> city.any { termMatches(term, it) } }
             }
         }
         .sortedWith(compareBy<OpenMeteoLocationResult> {
@@ -135,10 +92,8 @@ internal fun rankLocationResults(query: String, candidates: List<OpenMeteoLocati
             when {
                 city == terms || city == cityQuery -> 0
                 city.all { name -> terms.any { term -> term == name } } -> 1
-                city.all { name -> terms.any { term -> termMatches(term, name) || swappedLettersMatch(term, name) } } -> 2
-                terms.any { term -> city.any { name -> termMatches(term, name) } } -> 3
-                terms.any { term -> city.any { name -> swappedLettersMatch(term, name) } } -> 4
-                else -> 5
+                terms.any { term -> city.any { name -> termMatches(term, name) } } -> 2
+                else -> 3
             }
         }.thenByDescending { it.population ?: 0L }
             .thenByDescending { it.countryCode.equals("US", ignoreCase = true) })
