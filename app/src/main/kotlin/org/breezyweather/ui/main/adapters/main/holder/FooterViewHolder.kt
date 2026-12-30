@@ -57,6 +57,7 @@ import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import breezyweather.domain.location.model.Location
 import breezyweather.domain.source.SourceFeature
 import org.breezyweather.R
+import org.breezyweather.common.extensions.getFormattedMediumDayAndMonth
 import org.breezyweather.common.extensions.splitKeeping
 import org.breezyweather.common.source.HttpSource
 import org.breezyweather.domain.source.resourceName
@@ -146,8 +147,34 @@ class FooterViewHolder(
                             append(it)
                         }
                         append(stringResource(R.string.dot_separator))
-                        withLink(moreClickableLinkAnnotation) { append(stringResource(R.string.action_more)) }
-                    } ?: withLink(moreClickableLinkAnnotation) { append(stringResource(R.string.data_sources)) }
+                    }
+                    // Keep long-range provenance with the existing data-source footer,
+                    // instead of taking a separate line in the overview card.
+                    location.weather?.let { weather ->
+                        weather.base.forecastExtensionStart
+                            ?.takeIf { start -> weather.dailyForecast.any { day -> day.date >= start } }
+                            ?.let { start ->
+                                withLink(
+                                    LinkAnnotation.Clickable(
+                                        tag = "open-meteo-extension",
+                                        styles = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline)),
+                                        linkInteractionListener = {
+                                            linkToOpen.value = "https://open-meteo.com/en/license"
+                                            dialogLinkOpenState.value = true
+                                        }
+                                    )
+                                ) {
+                                    append(context.getString(
+                                        R.string.rainshine_extended_forecast_from,
+                                        start.getFormattedMediumDayAndMonth(location, context)
+                                    ))
+                                }
+                                append(stringResource(R.string.dot_separator))
+                            }
+                    }
+                    withLink(moreClickableLinkAnnotation) {
+                        append(stringResource(if (forecastSource != null) R.string.action_more else R.string.data_sources))
+                    }
                 },
                 color = Color(
                     delegate.getOnBackgroundColor(

@@ -17,9 +17,6 @@
 package org.breezyweather.ui.main.adapters.main.holder
 
 import android.annotation.SuppressLint
-import android.text.SpannableString
-import android.text.method.LinkMovementMethod
-import android.text.style.URLSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -29,7 +26,6 @@ import breezyweather.domain.location.model.Location
 import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.extensions.getThemeColor
-import org.breezyweather.common.extensions.getFormattedMediumDayAndMonth
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.ui.common.widgets.trend.TrendLayoutManager
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
@@ -66,26 +62,8 @@ class DailyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         val weather = location.weather ?: return
 
         val summary = weather.current?.dailyForecast.orEmpty()
-        val extension = weather.base.forecastExtensionStart
-            ?.takeIf { weather.dailyForecast.any { day -> day.date >= it } }
-        val credit = extension?.let {
-            context.getString(R.string.rainshine_extended_forecast_from, it.getFormattedMediumDayAndMonth(location, context))
-        }
-        if (summary.isEmpty() && credit == null) {
-            subtitle.visibility = View.GONE
-            subtitle.movementMethod = null
-        } else {
-            subtitle.visibility = View.VISIBLE
-            val text = listOfNotNull(summary.takeIf { it.isNotEmpty() }, credit).joinToString("\n")
-            subtitle.text = if (credit != null) {
-                SpannableString(text).apply {
-                    setSpan(URLSpan("https://open-meteo.com/en/license"), text.length - credit.length, text.length, 0)
-                }
-            } else {
-                text
-            }
-            subtitle.movementMethod = if (credit != null) LinkMovementMethod.getInstance() else null
-        }
+        subtitle.text = summary
+        subtitle.visibility = if (summary.isEmpty()) View.GONE else View.VISIBLE
 
         val trendAdapter = DailyTrendAdapter(activity, trendRecyclerView, combinedOverview = true).apply {
             bindData(location)
