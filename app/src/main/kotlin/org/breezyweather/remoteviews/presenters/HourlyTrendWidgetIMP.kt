@@ -20,18 +20,15 @@ import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
 import android.view.LayoutInflater
-import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.WorkerThread
 import org.breezyweather.ui.common.widgets.trend.item.HourlyRainForecast
 import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import androidx.core.graphics.createBitmap
 import androidx.core.view.children
 import breezyweather.domain.location.model.Location
 import org.breezyweather.R
@@ -91,7 +88,7 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
 
     @WorkerThread
     @SuppressLint("InflateParams", "WrongThread")
-    private fun getDrawableView(
+    internal fun createForecastRow(
         context: Context,
         location: Location?,
         color: WidgetColor,
@@ -234,26 +231,9 @@ object HourlyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             "auto",
             location?.isDaylight ?: true
         )
-        val drawableView = getDrawableView(context, location, color, width) ?: return views
+        val drawableView = createForecastRow(context, location, color, width) ?: return views
         if (location == null) return views
-
-        drawableView.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        drawableView.layout(
-            0,
-            0,
-            drawableView.measuredWidth,
-            drawableView.measuredHeight
-        )
-        val cache = createBitmap(drawableView.measuredWidth, drawableView.measuredHeight)
-        val canvas = Canvas(cache)
-        drawableView.draw(canvas)
-        views.setImageViewBitmap(R.id.widget_remote_drawable, cache)
-        views.setViewVisibility(R.id.widget_remote_progress, View.GONE)
-        views.setImageViewResource(R.id.widget_remote_card, getCardBackgroundId(color))
-        views.setInt(R.id.widget_remote_card, "setImageAlpha", (cardAlpha / 100.0 * 255).toInt())
+        renderTrendWidget(views, drawableView, width, color, cardAlpha)
         setOnClickPendingIntent(context, views, location)
         return views
     }

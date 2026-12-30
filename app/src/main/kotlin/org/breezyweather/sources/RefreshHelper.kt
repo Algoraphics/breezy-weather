@@ -88,6 +88,7 @@ import org.breezyweather.remoteviews.presenters.ClockDayDetailsWidgetIMP
 import org.breezyweather.remoteviews.presenters.ClockDayHorizontalWidgetIMP
 import org.breezyweather.remoteviews.presenters.ClockDayVerticalWidgetIMP
 import org.breezyweather.remoteviews.presenters.ClockDayWeekWidgetIMP
+import org.breezyweather.remoteviews.presenters.CombinedTrendWidgetIMP
 import org.breezyweather.remoteviews.presenters.DailyTrendWidgetIMP
 import org.breezyweather.remoteviews.presenters.DayWeekWidgetIMP
 import org.breezyweather.remoteviews.presenters.DayWidgetIMP
@@ -1154,6 +1155,9 @@ class RefreshHelper @Inject constructor(
         if (HourlyTrendWidgetIMP.isInUse(context)) {
             HourlyTrendWidgetIMP.updateWidgetView(context, locationList[0])
         }
+        if (CombinedTrendWidgetIMP.isInUse(context)) {
+            CombinedTrendWidgetIMP.updateWidgetView(context, locationList[0])
+        }
         if (MaterialYouForecastWidgetIMP.isEnabled(context)) {
             MaterialYouForecastWidgetIMP.updateWidgetView(context, locationList[0])
         }
@@ -1168,13 +1172,14 @@ class RefreshHelper @Inject constructor(
     suspend fun updateWidgetIfNecessary(context: Context) {
         val locationList = locationRepository.getXLocations(3, withParameters = false).toMutableList()
         if (locationList.isNotEmpty()) {
+            val useNowcast = HourlyTrendWidgetIMP.isInUse(context) || CombinedTrendWidgetIMP.isInUse(context)
             for (i in locationList.indices) {
                 locationList[i] = locationList[i].copy(
                     weather = weatherRepository.getWeatherByLocationId(
                         locationList[i].formattedId,
                         withDaily = true,
                         withHourly = i == 0, // Not needed in multi city
-                        withMinutely = i == 0 && HourlyTrendWidgetIMP.isInUse(context),
+                        withMinutely = i == 0 && useNowcast,
                         withAlerts = i == 0, // Not needed in multi city
                         withNormals = false
                     )

@@ -20,11 +20,9 @@ import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
 import android.view.LayoutInflater
-import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.WorkerThread
 import androidx.appcompat.content.res.AppCompatResources
@@ -35,7 +33,7 @@ import org.breezyweather.domain.weather.model.getGustsColor
 import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import androidx.core.graphics.createBitmap
+import androidx.core.view.children
 import breezyweather.domain.location.model.Location
 import breezyweather.domain.weather.model.Wind
 import org.breezyweather.domain.weather.model.averageWind
@@ -100,14 +98,18 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
 
     @WorkerThread
     @SuppressLint("InflateParams", "WrongThread")
-    private fun getDrawableView(
+    internal fun createForecastRow(
         context: Context,
         location: Location?,
         color: WidgetColor,
-    ): View? {
+        width: Int,
+    ): TrendLinearLayout? {
         val weather = location?.weather ?: return null
         val provider = ResourcesProviderFactory.newInstance
-        val forecast = weather.dailyForecastStartingToday.take(7)
+        val trendParent = LayoutInflater.from(context)
+            .inflate(R.layout.widget_trend_daily, null, false) as TrendLinearLayout
+        val columnCount = trendParent.childCount
+        val forecast = weather.dailyForecastStartingToday.take(columnCount)
         val itemCount = forecast.size
         val minimalIcon = SettingsManager.getInstance(context).isWidgetUsingMonochromeIcons
         val temperatureUnit = SettingsManager.getInstance(context).getTemperatureUnit(context)
@@ -160,9 +162,6 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         val highestTemperature = actualTemperatures.maxOrNull()
         val lowestTemperature = actualTemperatures.minOrNull()
 
-        val drawableView = LayoutInflater.from(context)
-            .inflate(R.layout.widget_trend_daily, null, false)
-        val trendParent = drawableView.findViewById<TrendLinearLayout>(R.id.widget_trend_daily)
         trendParent.setForecastGrid(forecastTemperatureGrid(lowestTemperature, highestTemperature, temperatureUnit),
             highestTemperature, lowestTemperature)
         trendParent.setColor(lightTheme)
@@ -172,16 +171,10 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             WeatherViewController.getWeatherKind(location),
             WeatherViewController.isDaylight(location)
         )
-        val widgetItemViews: Array<WidgetItemView> = arrayOf(
-            drawableView.findViewById(R.id.widget_trend_daily_item_1),
-            drawableView.findViewById(R.id.widget_trend_daily_item_2),
-            drawableView.findViewById(R.id.widget_trend_daily_item_3),
-            drawableView.findViewById(R.id.widget_trend_daily_item_4),
-            drawableView.findViewById(R.id.widget_trend_daily_item_5),
-            drawableView.findViewById(R.id.widget_trend_daily_item_6),
-            drawableView.findViewById(R.id.widget_trend_daily_item_7)
-        )
-        widgetItemViews.forEachIndexed { i, widgetItemView ->
+        trendParent.children.forEachIndexed { i, child ->
+            val widgetItemView = child as WidgetItemView
+            val columnWidth = width * (i + 1) / columnCount - width * i / columnCount
+            widgetItemView.setSize(columnWidth.toFloat())
             widgetItemView.setTitleText("—")
             widgetItemView.setSubtitleText("—")
             widgetItemView.setColor(lightTheme)
@@ -287,7 +280,7 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                 )
             }
         }
-        return drawableView
+        return trendParent
     }
 
     @WorkerThread
@@ -305,38 +298,10 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             "auto",
             location?.isDaylight ?: true
         )
-        val drawableView = getDrawableView(context, location, color) ?: return views
-
-        val widgetItemViews: Array<WidgetItemView> = arrayOf(
-            drawableView.findViewById(R.id.widget_trend_daily_item_1),
-            drawableView.findViewById(R.id.widget_trend_daily_item_2),
-            drawableView.findViewById(R.id.widget_trend_daily_item_3),
-            drawableView.findViewById(R.id.widget_trend_daily_item_4),
-            drawableView.findViewById(R.id.widget_trend_daily_item_5),
-            drawableView.findViewById(R.id.widget_trend_daily_item_6),
-            drawableView.findViewById(R.id.widget_trend_daily_item_7)
-        )
-        for (i in widgetItemViews) {
-            i.setSize(width / 7f)
-        }
-        drawableView.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        drawableView.layout(
-            0,
-            0,
-            drawableView.measuredWidth,
-            drawableView.measuredHeight
-        )
-        val cache = createBitmap(drawableView.measuredWidth, drawableView.measuredHeight)
-        val canvas = Canvas(cache)
-        drawableView.draw(canvas)
-        views.setImageViewBitmap(R.id.widget_remote_drawable, cache)
-        views.setViewVisibility(R.id.widget_remote_progress, View.GONE)
-        views.setImageViewResource(R.id.widget_remote_card, getCardBackgroundId(color))
-        views.setInt(R.id.widget_remote_card, "setImageAlpha", (cardAlpha / 100.0 * 255).toInt())
-        setOnClickPendingIntent(context, views, location!!)
+        val drawableView = createForecastRow(context, location, color, width) ?: return views
+        if (location == null) return views
+        renderTrendWidget(views, drawableView, width, color, cardAlpha)
+        setOnClickPendingIntent(context, views, location)
         return views
     }
 

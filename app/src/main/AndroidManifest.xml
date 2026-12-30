@@ -316,6 +316,15 @@
         </activity>
 
         <activity
+            android:name=".remoteviews.config.CombinedTrendWidgetConfigActivity"
+            android:theme="@style/BreezyWeatherTheme"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".remoteviews.config.MultiCityWidgetConfigActivity"
             android:theme="@style/BreezyWeatherTheme"
             android:exported="true">
@@ -508,6 +517,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_trend_daily" />
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.ACTION_APPWIDGET_DISABLED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".background.receiver.widget.WidgetTrendCombinedProvider"
+            android:label="@string/rainshine_widget_combined_trend"
+            android:exported="true">
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_trend_combined" />
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.appwidget.action.ACTION_APPWIDGET_DISABLED" />

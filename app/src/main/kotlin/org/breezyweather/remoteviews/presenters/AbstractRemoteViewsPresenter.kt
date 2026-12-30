@@ -23,11 +23,15 @@ import android.app.WallpaperManager
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import android.view.View
+import android.widget.RemoteViews
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
+import androidx.core.graphics.createBitmap
 import androidx.core.content.ContextCompat
 import breezyweather.domain.location.model.Location
 import breezyweather.domain.weather.model.Weather
@@ -61,6 +65,26 @@ import org.breezyweather.unit.temperature.TemperatureUnit
 import java.util.Date
 
 abstract class AbstractRemoteViewsPresenter {
+    protected fun renderTrendWidget(
+        views: RemoteViews,
+        content: View,
+        width: Int,
+        color: WidgetColor,
+        cardAlpha: Int,
+    ) {
+        content.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        content.layout(0, 0, content.measuredWidth, content.measuredHeight)
+        val bitmap = createBitmap(content.measuredWidth, content.measuredHeight)
+        content.draw(Canvas(bitmap))
+        views.setImageViewBitmap(R.id.widget_remote_drawable, bitmap)
+        views.setViewVisibility(R.id.widget_remote_progress, View.GONE)
+        views.setImageViewResource(R.id.widget_remote_card, getCardBackgroundId(color))
+        views.setInt(R.id.widget_remote_card, "setImageAlpha", (cardAlpha / 100.0 * 255).toInt())
+    }
+
     class WidgetConfig {
         var viewStyle: String? = null
         var cardStyle: String? = null

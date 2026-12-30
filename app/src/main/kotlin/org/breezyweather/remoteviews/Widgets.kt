@@ -94,6 +94,7 @@ object Widgets {
 
     // trend hourly.
     const val TREND_HOURLY_PENDING_INTENT_CODE_WEATHER = 111
+    const val TREND_COMBINED_PENDING_INTENT_CODE_WEATHER = 141
 
     // multi city.
     const val MULTI_CITY_PENDING_INTENT_CODE_WEATHER_1 = 121
