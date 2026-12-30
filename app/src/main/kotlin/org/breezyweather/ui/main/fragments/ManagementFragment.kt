@@ -23,9 +23,11 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -60,6 +63,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -222,6 +227,9 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         val validLocationListState = viewModel.validLocationList.collectAsState()
         val recentLocations by viewModel.recentLocations.collectAsState()
         var query by remember { mutableStateOf("") }
+        var searchFocused by remember { mutableStateOf(false) }
+        val recentQueries by inlineSearch.recentQueries.collectAsState()
+        val showSearchHistory = searchFocused && query.isBlank() && (recentQueries.isNotEmpty() || recentLocations.isNotEmpty())
         val remoteResults by inlineSearch.listResource.collectAsState()
         val resolving by inlineSearch.isLoading.collectAsState()
         val chosenResult by inlineSearch.selectedLocation.collectAsState()
@@ -229,11 +237,16 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         val focusManager = LocalFocusManager.current
         val searchSource = (requireActivity() as MainActivity).sourceManager.getLocationSearchSourceOrDefault("openmeteo")
 
+        BackHandler(enabled = showSearchHistory) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
         DisposableEffect(Unit) {
             onDispose { inlineSearch.clearSearch() }
         }
         LaunchedEffect(chosenResult) {
             chosenResult?.let { location ->
+                inlineSearch.rememberQuery(query)
                 viewModel.previewSearchLocation(location)
                 query = ""
                 inlineSearch.clearSearch()
@@ -333,7 +346,13 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                         query = it
                         inlineSearch.updateQuery(it)
                     },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .onFocusChanged {
+                            searchFocused = it.isFocused
+                            if (it.isFocused) inlineSearch.reloadRecentQueries()
+                        },
                     singleLine = true,
                     placeholder = { Text(stringResource(R.string.location_search_placeholder)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -351,187 +370,221 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                     } else null,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
-                        if (query.trim().length >= 3 && !resolving) inlineSearch.updateQuery(query, immediate = true)
+                        if (query.trim().length >= 3 && !resolving) {
+                            inlineSearch.rememberQuery(query)
+                            inlineSearch.updateQuery(query, immediate = true)
+                        }
                         keyboard?.hide()
                     })
                 )
-                if (query.isNotBlank()) {
-                    when {
-                        query.trim().length < 3 -> Text(
-                            stringResource(R.string.rainshine_search_minimum),
-                            modifier = Modifier.padding(12.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        remoteResults.second == LoadableLocationStatus.LOADING || resolving -> LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                        )
-                        remoteResults.second == LoadableLocationStatus.ERROR -> Text(
-                            stringResource(R.string.rainshine_search_failed),
-                            modifier = Modifier.padding(12.dp),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        remoteResults.first.isEmpty() -> Text(
-                            stringResource(R.string.rainshine_search_empty),
-                            modifier = Modifier.padding(12.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        else -> LazyColumn(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            items(remoteResults.first) { result ->
-                                Column(
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (query.isNotBlank()) {
+                            when {
+                                query.trim().length < 3 -> Text(
+                                    stringResource(R.string.rainshine_search_minimum),
+                                    modifier = Modifier.padding(12.dp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                remoteResults.second == LoadableLocationStatus.LOADING || resolving -> LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                                )
+                                remoteResults.second == LoadableLocationStatus.ERROR -> Text(
+                                    stringResource(R.string.rainshine_search_failed),
+                                    modifier = Modifier.padding(12.dp),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                remoteResults.first.isEmpty() -> Text(
+                                    stringResource(R.string.rainshine_search_empty),
+                                    modifier = Modifier.padding(12.dp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                else -> LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    items(remoteResults.first) { result ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(enabled = !resolving) {
+                                                    keyboard?.hide()
+                                                    inlineSearch.setSelectedLocation(result, searchSource)
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(result.getPlace(requireContext()),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontSize = 18.sp,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(result.administrationLevels(),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontSize = 14.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    // Required credits are part of the scrolling results, not a persistent bar.
+                                    item {
+                                        Text(
+                                            buildAnnotatedString {
+                                                val underlined = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
+                                                withLink(LinkAnnotation.Url("https://open-meteo.com/en/docs/geocoding-api", underlined)) {
+                                                    append("Open-Meteo")
+                                                }
+                                                append(" · ")
+                                                withLink(LinkAnnotation.Url("https://www.geonames.org/", underlined)) {
+                                                    append("GeoNames")
+                                                }
+                                                append(" · ")
+                                                withLink(LinkAnnotation.Url("https://creativecommons.org/licenses/by/4.0/", underlined)) {
+                                                    append("CC BY 4.0")
+                                                }
+                                            },
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (validLocationListState.value.isNotEmpty() || recentLocations.isNotEmpty()) {
+                        Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            if (locationLoadingState.value) {
+                                LinearProgressIndicator(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(enabled = !resolving) {
-                                            keyboard?.hide()
-                                            inlineSearch.setSelectedLocation(result, searchSource)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                                ) {
-                                    Text(result.getPlace(requireContext()),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontSize = 18.sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(result.administrationLevels(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            // Required credits are part of the scrolling results, not a persistent bar.
-                            item {
-                                Text(
-                                    buildAnnotatedString {
-                                        val underlined = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
-                                        withLink(LinkAnnotation.Url("https://open-meteo.com/en/docs/geocoding-api", underlined)) {
-                                            append("Open-Meteo")
-                                        }
-                                        append(" · ")
-                                        withLink(LinkAnnotation.Url("https://www.geonames.org/", underlined)) {
-                                            append("GeoNames")
-                                        }
-                                        append(" · ")
-                                        withLink(LinkAnnotation.Url("https://creativecommons.org/licenses/by/4.0/", underlined)) {
-                                            append("CC BY 4.0")
-                                        }
-                                    },
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(8.dp)
+                                        .padding(bottom = dimensionResource(R.dimen.small_margin))
+                                )
+                            } else {
+                                Spacer(
+                                    modifier = Modifier.height(4.dp + dimensionResource(R.dimen.small_margin))
                                 )
                             }
-                        }
-                    }
-                } else if (validLocationListState.value.isNotEmpty() || recentLocations.isNotEmpty()) {
-                Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    if (locationLoadingState.value) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = dimensionResource(R.dimen.small_margin))
-                        )
-                    } else {
-                        Spacer(
-                            modifier = Modifier.height(4.dp + dimensionResource(R.dimen.small_margin))
-                        )
-                    }
-                    var hasNotificationPermission: Boolean? = null
-                    if (BreezyWeather.instance.isGitHubUpdateCheckerEnabled && !notificationAppUpdateCheckDismissed) {
-                        val notificationPermissionState = rememberMultiplePermissionsState(
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                listOf(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                // permission not needed
-                                emptyList()
-                            }
-                        )
-                        hasNotificationPermission = notificationPermissionState.permissions.isEmpty() ||
-                            notificationPermissionState.permissions[0].status == PermissionStatus.Granted
-                    }
-                    if (BreezyWeather.instance.isGitHubUpdateCheckerEnabled) {
-                        AnimatedVisibilitySlideVertically(
-                            hasNotificationPermission == true && !notificationAppUpdateCheckDismissed
-                        ) {
-                            Column {
-                                NotificationCard(
-                                    title = stringResource(R.string.dialog_app_update_check_title),
-                                    summary = stringResource(R.string.dialog_app_update_check_content),
-                                    onClick = {
-                                        viewModel.statementManager.setAppUpdateCheckDialogAlreadyShown()
-                                        notificationAppUpdateCheckDismissed = true
-                                        SettingsManager.getInstance(requireContext()).isAppUpdateCheckEnabled = true
-                                    },
-                                    onClose = {
-                                        viewModel.statementManager.setAppUpdateCheckDialogAlreadyShown()
-                                        notificationAppUpdateCheckDismissed = true
+                            var hasNotificationPermission: Boolean? = null
+                            if (BreezyWeather.instance.isGitHubUpdateCheckerEnabled && !notificationAppUpdateCheckDismissed) {
+                                val notificationPermissionState = rememberMultiplePermissionsState(
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        listOf(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        // permission not needed
+                                        emptyList()
                                     }
                                 )
-                                Spacer(modifier = Modifier.height(dimensionResource(R.dimen.small_margin)))
+                                hasNotificationPermission = notificationPermissionState.permissions.isEmpty() ||
+                                    notificationPermissionState.permissions[0].status == PermissionStatus.Granted
                             }
-                        }
-                    }
-                    AndroidView(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clipToBounds(),
-                        factory = {
-                            recyclerView
-                        }
-                    )
-                }
-                } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.large_margin))
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                addCurrentLocation()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.MyLocation,
-                                contentDescription = stringResource(R.string.location_current),
-                                modifier = Modifier.size(ButtonDefaults.IconSize)
-                            )
-                            Spacer(modifier = Modifier.size(ButtonDefaults.IconSpacing))
-                            Text(
-                                text = stringResource(R.string.action_add_current_location),
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.bodyLarge,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                        if (BreezyWeather.instance.debugMode) {
-                            OutlinedButton(
-                                onClick = {
-                                    viewModel.openChooseDebugLocationDialog()
+                            if (BreezyWeather.instance.isGitHubUpdateCheckerEnabled) {
+                                AnimatedVisibilitySlideVertically(
+                                    hasNotificationPermission == true && !notificationAppUpdateCheckDismissed
+                                ) {
+                                    Column {
+                                        NotificationCard(
+                                            title = stringResource(R.string.dialog_app_update_check_title),
+                                            summary = stringResource(R.string.dialog_app_update_check_content),
+                                            onClick = {
+                                                viewModel.statementManager.setAppUpdateCheckDialogAlreadyShown()
+                                                notificationAppUpdateCheckDismissed = true
+                                                SettingsManager.getInstance(requireContext()).isAppUpdateCheckEnabled = true
+                                            },
+                                            onClose = {
+                                                viewModel.statementManager.setAppUpdateCheckDialogAlreadyShown()
+                                                notificationAppUpdateCheckDismissed = true
+                                            }
+                                        )
+                                        Spacer(modifier = Modifier.height(dimensionResource(R.dimen.small_margin)))
+                                    }
                                 }
+                            }
+                            AndroidView(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clipToBounds(),
+                                factory = {
+                                    recyclerView
+                                }
+                            )
+                        }
+                        } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.large_margin))
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.BugReport,
-                                    contentDescription = stringResource(R.string.settings_debug),
-                                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                                )
-                                Spacer(modifier = Modifier.size(ButtonDefaults.IconSpacing))
-                                Text(
-                                    text = stringResource(R.string.action_add_debug_location),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    textAlign = TextAlign.Center
-                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        addCurrentLocation()
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MyLocation,
+                                        contentDescription = stringResource(R.string.location_current),
+                                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                                    )
+                                    Spacer(modifier = Modifier.size(ButtonDefaults.IconSpacing))
+                                    Text(
+                                        text = stringResource(R.string.action_add_current_location),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                if (BreezyWeather.instance.debugMode) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            viewModel.openChooseDebugLocationDialog()
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.BugReport,
+                                            contentDescription = stringResource(R.string.settings_debug),
+                                            modifier = Modifier.size(ButtonDefaults.IconSize)
+                                        )
+                                        Spacer(modifier = Modifier.size(ButtonDefaults.IconSpacing))
+                                        Text(
+                                            text = stringResource(R.string.action_add_debug_location),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
                             }
                         }
+                        }
                     }
-                }
+                    if (showSearchHistory) {
+                        Box(
+                            modifier = Modifier.matchParentSize().clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClickLabel = stringResource(R.string.action_close)
+                            ) {
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                            }
+                        )
+                        SearchHistoryPanel(
+                            queries = recentQueries,
+                            locations = recentLocations,
+                            onQuery = { previous ->
+                                query = previous
+                                inlineSearch.rememberQuery(previous)
+                                inlineSearch.updateQuery(previous, immediate = true)
+                                keyboard?.hide()
+                            },
+                            onLocation = { location ->
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                                openRecentlyViewed(location)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -674,44 +727,91 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
     private fun RecentlyViewedSection() {
         val locations by viewModel.recentLocations.collectAsState()
         if (locations.isEmpty()) return
-        val context = requireContext()
         Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(R.string.rainshine_recently_viewed),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).semantics { heading() },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.titleSmall
-            )
-            locations.forEach { location ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            viewModel.openRecentLocation(context, location)
-                            if (this@ManagementFragment is PushedManagementFragment) {
-                                (requireActivity() as MainActivity).setManagementFragmentVisibility(false)
-                            }
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        location.getPlace(context, showCurrentPositionInPriority = true, preferNeighborhood = true),
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val region = if (location.isCurrentPosition) "" else location.administrationLevels()
-                    if (region.isNotEmpty()) {
+            HistoryHeading(stringResource(R.string.rainshine_recently_viewed))
+            locations.forEach { location -> RecentLocationRow(location) { openRecentlyViewed(location) } }
+        }
+    }
+
+    @Composable
+    private fun SearchHistoryPanel(
+        queries: List<String>,
+        locations: List<Location>,
+        onQuery: (String) -> Unit,
+        onLocation: (Location) -> Unit,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            tonalElevation = 3.dp,
+            shadowElevation = 4.dp
+        ) {
+            LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                if (queries.isNotEmpty()) {
+                    item { HistoryHeading(stringResource(R.string.rainshine_recent_searches)) }
+                    items(queries) { previous ->
                         Text(
-                            region,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            previous,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onQuery(previous) }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+                if (locations.isNotEmpty()) {
+                    item { HistoryHeading(stringResource(R.string.rainshine_recently_viewed)) }
+                    items(locations) { location -> RecentLocationRow(location) { onLocation(location) } }
+                }
             }
+        }
+    }
+
+    @Composable
+    private fun HistoryHeading(label: String) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).semantics { heading() },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleSmall
+        )
+    }
+
+    @Composable
+    private fun RecentLocationRow(location: Location, onClick: () -> Unit) {
+        val context = LocalContext.current
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Text(
+                location.getPlace(context, showCurrentPositionInPriority = true, preferNeighborhood = true),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val region = if (location.isCurrentPosition) "" else location.administrationLevels()
+            if (region.isNotEmpty()) {
+                Text(
+                    region,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    private fun openRecentlyViewed(location: Location) {
+        viewModel.openRecentLocation(requireContext(), location)
+        if (this is PushedManagementFragment) {
+            (requireActivity() as MainActivity).setManagementFragmentVisibility(false)
         }
     }
 

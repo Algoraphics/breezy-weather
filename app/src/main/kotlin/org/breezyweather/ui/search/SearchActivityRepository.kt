@@ -31,6 +31,7 @@ import org.breezyweather.domain.settings.ConfigStore
 import org.breezyweather.sources.RefreshHelper
 import org.breezyweather.sources.SourceManager
 import org.breezyweather.ui.main.utils.RefreshErrorType
+import org.json.JSONArray
 import javax.inject.Inject
 
 class SearchActivityRepository @Inject internal constructor(
@@ -110,6 +111,26 @@ class SearchActivityRepository @Inject internal constructor(
                 ?: BuildConfig.DEFAULT_LOCATION_SEARCH_SOURCE
         }
 
+    var recentQueries: List<String>
+        get() {
+            val saved = mConfig.getString(KEY_RECENT_QUERIES, null) ?: return emptyList()
+            val array = runCatching { JSONArray(saved) }.getOrNull() ?: return emptyList()
+            return (0 until minOf(array.length(), MAX_RECENT_QUERIES))
+                .mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+        }
+        private set(value) {
+            mConfig.edit().putString(KEY_RECENT_QUERIES, JSONArray(value).toString()).apply()
+        }
+
+    fun rememberQuery(query: String): List<String> {
+        val text = query.trim()
+        if (text.length < 3) return recentQueries
+        val updated = (listOf(text) + recentQueries.filterNot { it.equals(text, ignoreCase = true) })
+            .take(MAX_RECENT_QUERIES)
+        recentQueries = updated
+        return updated
+    }
+
     fun cancel() {
         mCompositeDisposable.clear()
     }
@@ -117,5 +138,7 @@ class SearchActivityRepository @Inject internal constructor(
     companion object {
         private const val PREFERENCE_SEARCH_CONFIG = "SEARCH_CONFIG"
         private const val KEY_LAST_DEFAULT_SOURCE = "LAST_DEFAULT_SOURCE"
+        private const val KEY_RECENT_QUERIES = "RECENT_QUERIES"
+        private const val MAX_RECENT_QUERIES = 10
     }
 }

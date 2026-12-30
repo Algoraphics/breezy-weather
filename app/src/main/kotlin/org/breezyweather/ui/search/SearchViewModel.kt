@@ -56,6 +56,8 @@ class SearchViewModel @Inject constructor(
     private val _isLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
     private val mRepository: SearchActivityRepository = repository
+    private val _recentQueries = MutableStateFlow(repository.recentQueries)
+    val recentQueries = _recentQueries.asStateFlow()
     private val queryGeneration = AtomicLong()
     private var pendingQuery: Job? = null
     private val selectionGeneration = AtomicLong()
@@ -128,6 +130,14 @@ class SearchViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun reloadRecentQueries() {
+        _recentQueries.value = mRepository.recentQueries
+    }
+
+    fun rememberQuery(query: String) {
+        _recentQueries.value = mRepository.rememberQuery(query)
     }
 
     fun clearSearch() {
