@@ -21,15 +21,12 @@ class RainshineWeatherLayerCatalogTest {
                 <Dimension name="vtit">2026-12-30T13:00,2026-12-30T12:00</Dimension></Layer>
               <Layer><Name>ndfd.conus.sky</Name>
                 <Dimension name="vtit">2026-12-30T12:00</Dimension></Layer>
-              <Layer><Name>ndfd.conus.wspd</Name>
-                <Dimension name="vtit">2026-12-30T12:00</Dimension></Layer>
             </WMS_Capabilities>
         """.trimIndent()
-        val temp = WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.TEMP, now).single()
+        val temp = WeatherLayerCatalog.ndfdForecastFrames(xml, WeatherOverlay.TEMP, now)
         temp.map { it.timeMillis } shouldBe listOf(now, now + 3_600_000L)
         temp.all { it.tileUrl.contains("LAYERS=ndfd.conus.temp&") && it.tileUrl.contains("VTIT=2026-12-30T") } shouldBe true
-        WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.CLOUDS, now).single().single().tileUrl.contains("ndfd.conus.sky") shouldBe true
-        WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.WIND, now).single().single().tileUrl.contains("ndfd.conus.wspd") shouldBe true
+        WeatherLayerCatalog.ndfdForecastFrames(xml, WeatherOverlay.CLOUDS, now).single().tileUrl.contains("ndfd.conus.sky") shouldBe true
     }
 
     @Test
@@ -40,34 +37,9 @@ class RainshineWeatherLayerCatalogTest {
               <wms:Extent name='vtit'>2026-12-30T12:00/2026-12-30T18:00/PT3H</wms:Extent>
             </wms:Layer>
         """.trimIndent()
-        val frames = WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.CLOUDS, now).single()
+        val frames = WeatherLayerCatalog.ndfdForecastFrames(xml, WeatherOverlay.CLOUDS, now)
         frames.map { it.timeMillis } shouldBe listOf(now, now + 3 * 3_600_000L, now + 6 * 3_600_000L)
         frames.all { it.kind == WeatherFrameKind.FORECAST && it.timelineMillis == it.timeMillis } shouldBe true
-    }
-
-    @Test
-    fun triesWindBarbsAndMetricPointsAtTheirOwnAdvertisedTimes() {
-        val xml = """
-            <WMS_Capabilities>
-              <Layer>
-                <Layer><Name>ndfd.conus.wspd</Name>
-                  <Dimension name="vtit">2026-12-30T12:00</Dimension></Layer>
-                <Layer><Name>ndfd.conus.windspd.gridbarbs</Name>
-                  <Dimension name="vtit">2026-12-30T13:00</Dimension></Layer>
-                <Layer><Dimension name="vtit">2026-12-30T15:00</Dimension>
-                  <Layer><Name>ndfd.conus.windspd.points.metric</Name></Layer>
-                </Layer>
-                <Layer><Name>ndfd.conus.wgust</Name>
-                  <Dimension name="vtit">2026-12-30T16:00</Dimension></Layer>
-              </Layer>
-            </WMS_Capabilities>
-        """.trimIndent()
-        val series = WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.WIND, now)
-        val names = listOf("wspd", "windspd.gridbarbs", "windspd.points.metric")
-        series.map { it.single().timeMillis } shouldBe listOf(now, now + 3_600_000L, now + 3 * 3_600_000L)
-        series.zip(names).all { (frames, name) ->
-            frames.single().tileUrl.contains("LAYERS=ndfd.conus.$name&")
-        } shouldBe true
     }
 
     @Test

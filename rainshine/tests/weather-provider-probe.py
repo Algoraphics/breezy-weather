@@ -215,8 +215,6 @@ def main():
         catalog = noaa.result()
         tasks = [
             pool.submit(probe, NOAA, "ndfd.conus.sky", catalog, "NOAA clouds", 5, 7, 12),
-            pool.submit(probe, NOAA, "ndfd.conus.windspd.gridbarbs", catalog, "NOAA wind barbs", 7, 30, 49),
-            pool.submit(probe, NOAA, "ndfd.conus.windspd.points.metric", catalog, "NOAA wind points", 7, 30, 49),
             pool.submit(probe, GEOMET, TEMPERATURE, geomet.result(), "GeoMet temperature", 7, 30, 49),
         ]
         for task in tasks:

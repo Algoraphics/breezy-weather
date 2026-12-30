@@ -25,7 +25,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
 import kotlin.math.abs
 
-internal enum class WeatherOverlay { NONE, RADAR, CLOUDS, TEMP, WIND }
+internal enum class WeatherOverlay { NONE, RADAR, CLOUDS, TEMP }
 
 internal enum class WeatherFrameKind { OBSERVED, FORECAST }
 
@@ -39,11 +39,7 @@ internal data class WeatherMapFrame(
     val opacity: Float = 0.7f,
     val maxZoom: Float = 8f,
     val timelineMillis: Long? = timeMillis,
-    val regionalTemperature: RegionalTemperatureImage? = null,
-) {
-    val renderKey: String
-        get() = regionalTemperature?.let { "rrfs-bay:${it.version}:$timeMillis" } ?: tileUrl
-}
+)
 
 internal data class WeatherServiceLayer(
     val name: String,
@@ -67,8 +63,6 @@ internal object WeatherLayerCatalog {
     const val SOUTH = 20f
     const val EAST = -60f
     const val NORTH = 55f
-
-    private val windDisplayLayers = listOf("ndfd.conus.windspd.gridbarbs", "ndfd.conus.windspd.points.metric")
 
     @Volatile private var ndfdRegionalCache: Pair<Long, String>? = null
     private val client = OkHttpClient.Builder()
@@ -137,16 +131,10 @@ internal object WeatherLayerCatalog {
         } else {
             val catalog = ndfdRegionalCache?.takeIf { now - it.first in 0L..(5 * MINUTE) }?.second
                 ?: getText("$NDFD_REGIONAL?REQUEST=GetCapabilities").also { ndfdRegionalCache = now to it }
-            val series = forecastFrameSeries(catalog, overlay, now)
-            check(series.isNotEmpty()) { "NOAA regional WMS has no matching forecast times" }
-            series.firstNotNullOfOrNull { candidate ->
-                try {
-                    verifyFrames(candidate, now, requireVisible = overlay == WeatherOverlay.WIND)
-                        .takeIf { it.isNotEmpty() }
-                } catch (_: java.io.IOException) {
-                    null
-                }
-            } ?: error("NOAA regional WMS returned no usable tile")
+            val candidates = ndfdForecastFrames(catalog, overlay, now)
+            check(candidates.isNotEmpty()) { "NOAA regional WMS has no matching forecast times" }
+            verifyFrames(candidates, now)
+                .also { check(it.isNotEmpty()) { "NOAA regional WMS returned no usable tile" } }
         }
 
         forecastCache[overlay] = now to frames
@@ -156,7 +144,6 @@ internal object WeatherLayerCatalog {
     private fun ndfdElement(overlay: WeatherOverlay): String? = when (overlay) {
         WeatherOverlay.CLOUDS -> "sky"
         WeatherOverlay.TEMP -> "temp"
-        WeatherOverlay.WIND -> "wspd"
         else -> null
     }
 
@@ -204,7 +191,7 @@ internal object WeatherLayerCatalog {
     ): List<WeatherMapFrame> {
         val frame = frames.getOrNull(nowFrameIndex(frames, now)) ?: return emptyList()
         val extent = 20037508.342789244
-        // Probe at a closer zoom for layers that can render sparse labels or barbs.
+        // Probe visible temperature imagery at a closer zoom.
         val zoom = if (requireVisible) 7 else 5
         val x = if (requireVisible) 30 else 7
         val y = if (requireVisible) 49 else 12
@@ -356,7 +343,6 @@ internal object WeatherLayerCatalog {
         val names = when (overlay) {
             WeatherOverlay.CLOUDS -> listOf("sky", "skycover", "cloud", "cloudcover")
             WeatherOverlay.TEMP -> listOf("temp", "temperature")
-            WeatherOverlay.WIND -> listOf("wspd", "windspd", "windspeed", "wind")
             else -> return null
         }
         val candidates = layers.filter { it.timeDimension != null && it.dates.isNotEmpty() }
@@ -378,7 +364,6 @@ internal object WeatherLayerCatalog {
                     WeatherOverlay.CLOUDS -> title.contains("sky cover") || title.contains("cloud cover")
                     WeatherOverlay.TEMP -> title.contains("temperature") && !title.contains("maximum") && !title.contains("minimum") &&
                         !title.contains("apparent") && !title.contains("dew")
-                    WeatherOverlay.WIND -> title.contains("wind speed") && !title.contains("direction")
                     else -> false
                 }
             }
@@ -428,41 +413,25 @@ internal object WeatherLayerCatalog {
         return null
     }
 
-    internal fun forecastFrameSeries(xml: String, overlay: WeatherOverlay, now: Long): List<List<WeatherMapFrame>> {
+    internal fun ndfdForecastFrames(xml: String, overlay: WeatherOverlay, now: Long): List<WeatherMapFrame> {
         val exact = ndfdLayerFromText(xml, overlay)
-        val alternates = if (overlay == WeatherOverlay.WIND) windDisplayLayers else emptyList()
-        val exactAlternates = alternates.mapNotNull { ndfdLayerFromText(xml, it) }
-        val parsed = if (exact == null || (alternates.isNotEmpty() && exactAlternates.size < alternates.size)) {
-            try {
-                parseCapabilities(xml)
-            } catch (e: Exception) {
-                if (exact == null && exactAlternates.isEmpty()) {
-                    error(if (xml.contains("<html", ignoreCase = true)) "WMS returned a web page"
-                        else "WMS XML: ${e.javaClass.simpleName}")
-                }
-                emptyList()
-            }
-        } else emptyList()
+        val layer = exact ?: try {
+            forecastLayer(parseCapabilities(xml), overlay)
+        } catch (e: Exception) {
+            error(if (xml.contains("<html", ignoreCase = true)) "WMS returned a web page"
+                else "WMS XML: ${e.javaClass.simpleName}")
+        } ?: return emptyList()
 
-        val primary = exact ?: forecastLayer(parsed, overlay)
-        val alternatives = alternates.mapNotNull { name ->
-            exactAlternates.firstOrNull { it.name == name } ?: parsed.firstOrNull { layer ->
-                layer.name.equals(name, ignoreCase = true) && layer.timeDimension != null && layer.dates.isNotEmpty()
-            }
-        }
-        return (listOfNotNull(primary) + alternatives).mapNotNull { layer ->
-            layer.dates.mapNotNull frames@{ date ->
-                val millis = parseTime(date) ?: return@frames null
-                if (millis < now - 3 * HOUR || millis > now + 7 * 24 * HOUR) return@frames null
-                // NDFD's VTIT requires UTC minutes without the trailing Z.
-                val valid = if (layer.timeDimension == "vtit") formatNdfdTime(millis) else date
-                // Cloud grids are already coarse at street-map zooms. Overscale
-                // the regional tiles so the map can interpolate between samples.
-                val tileZoom = if (overlay == WeatherOverlay.CLOUDS) 6f else 8f
-                WeatherMapFrame(millis, wmsUrl(NDFD_REGIONAL, layer, valid), WeatherFrameKind.FORECAST,
-                    "NWS forecast", layer.legendUrl, "https://digital.weather.gov/", 0.66f, tileZoom)
-            }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }.takeIf { it.isNotEmpty() }
-        }
+        return layer.dates.mapNotNull { date ->
+            val millis = parseTime(date) ?: return@mapNotNull null
+            if (millis < now - 3 * HOUR || millis > now + 7 * 24 * HOUR) return@mapNotNull null
+            // NDFD's VTIT accepts UTC minutes without a trailing Z.
+            val valid = if (layer.timeDimension == "vtit") formatNdfdTime(millis) else date
+            // Overscale coarse cloud grids to smooth the rendered samples.
+            val tileZoom = if (overlay == WeatherOverlay.CLOUDS) 6f else 8f
+            WeatherMapFrame(millis, wmsUrl(NDFD_REGIONAL, layer, valid), WeatherFrameKind.FORECAST,
+                "NWS forecast", layer.legendUrl, "https://digital.weather.gov/", 0.66f, tileZoom)
+        }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
     }
 
     internal fun radarFrames(xml: String, now: Long): List<WeatherMapFrame> {

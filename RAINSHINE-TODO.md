@@ -5,7 +5,7 @@ Only outstanding work. Keep completed features in release history, not this list
 ## Next
 
 - [ ] **Permanent signing.** Set up a backed-up private signing key when Ethan is home. Verify that consecutive in-place APK updates preserve favorites, settings and home-screen widgets.
-- [ ] **Validate forecast map layers.** Verify radar frame swaps no longer flash blank while scrubbing, new common translucent panels, and availability of cloud/temperature/wind provider tiles on the phone. Preserve actual times and source attribution.
+- [ ] **Validate forecast map layers.** Verify radar frame swaps no longer flash blank while scrubbing, new common translucent panels, and availability of cloud and temperature provider tiles on the phone. Preserve actual times and source attribution.
 - [ ] **Map data use.** Benchmark cold and cached vector-street loading against raster topo. Consider a simpler vector style or deliberate offline-area downloads within [OpenFreeMap's terms](https://openfreemap.org/tos/) if needed.
 
 ## Historical weather validation
