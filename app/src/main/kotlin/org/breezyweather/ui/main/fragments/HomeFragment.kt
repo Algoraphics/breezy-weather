@@ -330,12 +330,7 @@ class HomeFragment : MainModuleFragment() {
                         val starred = viewModel.isFavorite(location, saved)
                         setImageResource(if (starred) R.drawable.ic_rainshine_star_filled else R.drawable.ic_rainshine_star_outline)
                         contentDescription = getString(
-                            when {
-                                starred && location?.isCurrentPosition == true ->
-                                    R.string.rainshine_current_location_already_saved
-                                starred -> R.string.rainshine_remove_favorite
-                                else -> R.string.rainshine_add_favorite
-                            }
+                            if (starred) R.string.rainshine_remove_favorite else R.string.rainshine_add_favorite
                         )
                         TooltipCompat.setTooltipText(this, contentDescription)
                     }
