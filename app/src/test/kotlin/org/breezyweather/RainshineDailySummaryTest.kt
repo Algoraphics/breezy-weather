@@ -102,14 +102,14 @@ class RainshineDailySummaryTest {
             </Layer></Capability></WMS_Capabilities>
         """.trimIndent()
         val now = java.time.Instant.parse("2026-12-30T03:30:00Z").toEpochMilli()
-        val temp = WeatherLayerCatalog.forecastFrames(xml, WeatherOverlay.TEMP, now)
+        val temp = WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.TEMP, now).single()
         temp.size shouldBe 3
         temp.first().tileUrl.contains("ndfd.conus.temp&") shouldBe true
         temp.first().tileUrl.contains("VTIT=2026-12-30T03%3A00") shouldBe true
         temp.first().tileUrl.contains("{bbox-epsg-3857}") shouldBe true
         temp.first().kind shouldBe WeatherFrameKind.FORECAST
-        WeatherLayerCatalog.forecastFrames(xml, WeatherOverlay.CLOUDS, now).size shouldBe 1
-        WeatherLayerCatalog.forecastFrames(xml, WeatherOverlay.WIND, now).size shouldBe 1
+        WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.CLOUDS, now).single().size shouldBe 1
+        WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.WIND, now).single().size shouldBe 1
         WeatherLayerCatalog.nowFrameIndex(temp, now) shouldBe 0
     }
 
@@ -142,7 +142,7 @@ class RainshineDailySummaryTest {
           </Layer></Capability></WMT_MS_Capabilities>
         """.trimIndent()
         val now = java.time.Instant.parse("2026-12-30T04:00:00Z").toEpochMilli()
-        val frames = WeatherLayerCatalog.forecastFrames(xml, WeatherOverlay.TEMP, now)
+        val frames = WeatherLayerCatalog.forecastFrameSeries(xml, WeatherOverlay.TEMP, now).single()
         frames.size shouldBe 2
         frames.first().tileUrl.startsWith("https://digital.weather.gov/ndfd/wms?") shouldBe true
         frames.first().tileUrl.contains("VTIT=2026-12-30T04%3A00") shouldBe true
