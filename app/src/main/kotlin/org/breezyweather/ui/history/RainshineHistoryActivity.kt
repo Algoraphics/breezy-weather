@@ -3,6 +3,7 @@ package org.breezyweather.ui.history
 
 import android.app.DatePickerDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +18,7 @@ import breezyweather.domain.weather.model.Weather
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -27,7 +29,6 @@ import org.breezyweather.domain.location.model.forecastTitleWithRegion
 import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.sources.openmeteo.RainshineHistoryRepository
-import org.breezyweather.sources.openmeteo.RainshineMonthlyNormal
 import org.breezyweather.ui.common.widgets.trend.TrendLayoutManager
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.item.ForecastOverviewRows
@@ -39,6 +40,7 @@ import org.breezyweather.ui.main.adapters.main.holder.mergeHistoryHours
 import org.breezyweather.ui.main.adapters.trend.DailyTrendAdapter
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Calendar
 
 class RainshineHistoryActivity : BreezyActivity() {
@@ -46,12 +48,9 @@ class RainshineHistoryActivity : BreezyActivity() {
     private lateinit var dateButton: MaterialButton
     private lateinit var dateStatus: TextView
     private lateinit var dateTrend: TrendRecyclerView
-    private lateinit var climateStatus: TextView
-    private lateinit var climateButton: MaterialButton
-    private lateinit var climateHost: LinearLayout
     private lateinit var selectedDate: LocalDate
     private var rangeJob: Job? = null
-    private var climateJob: Job? = null
+    private var sourceAttribution: String? = null
 
     private fun dp(value: Int) = (resources.displayMetrics.density * value).toInt()
     private fun text(value: String, size: Float = 14f) = TextView(this).apply {
@@ -78,11 +77,19 @@ class RainshineHistoryActivity : BreezyActivity() {
             insets
         }
         val toolbar = MaterialToolbar(this).apply {
-            title = "History"
+            setTitle(R.string.rainshine_historical_weather)
             subtitle = location.forecastTitleWithRegion(location.getPlace(this@RainshineHistoryActivity))
             setNavigationIcon(R.drawable.ic_toolbar_back)
             navigationContentDescription = "Back"
             setNavigationOnClickListener { finish() }
+            menu.add(R.string.rainshine_history_data_source).setOnMenuItemClickListener {
+                MaterialAlertDialogBuilder(this@RainshineHistoryActivity)
+                    .setTitle(R.string.rainshine_history_data_source)
+                    .setMessage(sourceAttribution ?: getString(R.string.rainshine_history_attribution))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+                true
+            }
         }
         root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)))
         val scroll = ScrollView(this).apply { isFillViewport = true }
@@ -94,21 +101,15 @@ class RainshineHistoryActivity : BreezyActivity() {
         scroll.addView(stack)
         setContentView(root)
 
-        val climate = section(stack)
-        climate.addView(text("Monthly averages", 18f))
-        climateStatus = text(RainshineHistoryRepository.NORMALS_ATTRIBUTION, 13f)
-        climate.addView(climateStatus)
-        climateButton = MaterialButton(this).apply {
-            text = "Load averages"
-            setOnClickListener { loadNormals() }
-        }
-        climate.addView(climateButton)
-        climateHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        climate.addView(climateHost)
-
         val daily = section(stack)
-        daily.addView(text("Weather by date", 18f))
-        dateButton = MaterialButton(this).apply { setOnClickListener { pickDate() } }
+        daily.addView(text(getString(R.string.rainshine_history_select_date), 18f))
+        dateButton = MaterialButton(this).apply {
+            backgroundTintList = ColorStateList.valueOf(
+                context.getThemeColor(com.google.android.material.R.attr.colorSecondaryContainer)
+            )
+            setTextColor(context.getThemeColor(com.google.android.material.R.attr.colorOnSecondaryContainer))
+            setOnClickListener { pickDate() }
+        }
         daily.addView(dateButton)
         dateStatus = text("", 13f)
         daily.addView(dateStatus)
@@ -122,11 +123,6 @@ class RainshineHistoryActivity : BreezyActivity() {
         }
         daily.addView(dateTrend, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ForecastOverviewRows.expandedHeight(this, R.dimen.daily_trend_item_height)))
-        lifecycleScope.launch {
-            try {
-                RainshineHistoryRepository.cachedNormals(applicationContext, location)?.let { showNormals(it) }
-            } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { }
-        }
         loadDate()
     }
 
@@ -146,40 +142,6 @@ class RainshineHistoryActivity : BreezyActivity() {
         }
     }
 
-    private fun showNormals(normals: List<RainshineMonthlyNormal>) {
-        climateHost.removeAllViews()
-        climateStatus.text = RainshineHistoryRepository.NORMALS_ATTRIBUTION + "\nAverage daily highs/lows, average monthly precipitation, mean sustained wind"
-        climateButton.visibility = View.GONE
-        for ((label, metric) in listOf("Temperature" to ClimateMetric.TEMPERATURE,
-            "Precipitation" to ClimateMetric.PRECIPITATION, "Wind" to ClimateMetric.WIND)) {
-            climateHost.addView(text(label, 15f).apply { setPadding(0, dp(12), 0, 0) })
-            climateHost.addView(ClimateChart(this, normals, historyToday(location).monthValue, metric),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(166)))
-        }
-    }
-
-    private fun loadNormals() {
-        if (climateJob?.isActive == true) return
-        climateButton.isEnabled = false
-        climateStatus.text = "Loading 30 years of climate records. This is cached for future visits."
-        climateJob = lifecycleScope.launch {
-            try {
-                val normals = RainshineHistoryRepository.loadNormals(applicationContext, location) { done, total ->
-                    runOnUiThread { if (!isFinishing && !isDestroyed) climateStatus.text = "Loading climate averages · $done/$total" }
-                }
-                showNormals(normals)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                climateStatus.text = if (error.message.orEmpty().contains("budget reached")) {
-                    "Daily download limit reached. Try tomorrow; completed batches are saved."
-                } else "Could not load climate averages. Cached progress can be resumed."
-                climateButton.isEnabled = true
-                climateButton.text = "Retry"
-            }
-        }
-    }
-
     private fun pickDate() {
         val dialog = DatePickerDialog(this, { _, year, month, day ->
             selectedDate = LocalDate.of(year, month + 1, day)
@@ -194,7 +156,9 @@ class RainshineHistoryActivity : BreezyActivity() {
     private fun loadDate() {
         rangeJob?.cancel()
         val date = selectedDate
-        dateButton.text = date.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
+        dateButton.text = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+        sourceAttribution = null
+        dateStatus.visibility = View.VISIBLE
         dateStatus.text = "Loading historical estimates…"
         dateTrend.adapter = null
         rangeJob = lifecycleScope.launch {
@@ -203,6 +167,7 @@ class RainshineHistoryActivity : BreezyActivity() {
                 val end = date.plusDays(14)
                 val range = RainshineHistoryRepository.loadRange(applicationContext, location, start, end.coerceAtMost(historyToday(location)))
                 if (selectedDate != date) return@launch
+                sourceAttribution = range.attribution
                 val original = location.weather ?: Weather()
                 val daily = mergeHistoryDaily(location, range, start, end)
                 val hourly = mergeHistoryHours(location, range, nextOnly = false)
@@ -212,7 +177,7 @@ class RainshineHistoryActivity : BreezyActivity() {
                 }
                 val display = location.copy(weather = original.copy(dailyForecast = daily, hourlyForecast = hourly))
                 dateTrend.adapter = DailyTrendAdapter(this@RainshineHistoryActivity, dateTrend, combinedOverview = true).apply {
-                    bindData(display, selectedHistoryDate = date)
+                    bindData(display)
                 }
                 val index = daily.indexOfFirst { historyDate(location, it.date) >= date }.let { if (it < 0) daily.lastIndex else it }
                 dateTrend.post {
@@ -221,8 +186,12 @@ class RainshineHistoryActivity : BreezyActivity() {
                         (dateTrend.layoutManager as TrendLayoutManager).scrollToPositionWithOffset(index, offset)
                     }
                 }
-                dateStatus.text = range.attribution + (if (range.hasGaps) " · Some dates unavailable" else "") +
-                    (if (end >= historyToday(location)) " · Today onward: live forecast (where available)" else "")
+                val details = listOfNotNull(
+                    "Some dates unavailable".takeIf { range.hasGaps },
+                    "Today onward: live forecast (where available)".takeIf { end >= historyToday(location) }
+                ).joinToString(" · ")
+                dateStatus.text = details
+                dateStatus.visibility = if (details.isBlank()) View.GONE else View.VISIBLE
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {

@@ -65,7 +65,6 @@ class DailyTemperatureAdapter(
     private val temperatureUnit: TemperatureUnit,
     private val showPrecipitationProbability: Boolean = true,
     private val combinedOverview: Boolean = false,
-    private val selectedHistoryDate: LocalDate? = null,
 ) : AbsDailyTrendAdapter(activity, location) {
     private val mResourceProvider: ResourceProvider = provider
     private val mDaytimeTemperatures: Array<Float?>
@@ -190,13 +189,9 @@ class DailyTemperatureAdapter(
                 )?.let { if (daily.hasCompletePrecipitation) it else "$it+" } ?: "—"
                 val date = daily.date.toInstant().atZone(location.timeZone.toZoneId()).toLocalDate()
                 val historical = date < LocalDate.now(location.timeZone.toZoneId())
-                val selected = selectedHistoryDate == date
-                val chance = when {
-                    selected && historical -> "Selected · Past"
-                    selected -> "Selected"
-                    historical -> "Past"
-                    else -> p?.formatPercent(activity, UnitWidth.NARROW) ?: "—"
-                }
+                val chance = if (historical) {
+                    activity.getString(R.string.rainshine_past)
+                } else p?.formatPercent(activity, UnitWidth.NARROW) ?: "—"
                 val average = daily.averageWind(location.weather!!.hourlyForecast, location.timeZone)
                 val averageSpeed = average?.wind?.speed?.formatMeasure(
                     activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
@@ -214,7 +209,7 @@ class DailyTemperatureAdapter(
                     gust?.formatValue(activity),
                     gust?.let { Wind(gusts = it).getGustsColor(activity) } ?: Color.TRANSPARENT
                 )
-                talkBackBuilder.append(". Precipitation: $amount. ${if (historical || selected) chance else "Maximum reported chance: $chance"}. Average wind: $averageSpeed.")
+                talkBackBuilder.append(". Precipitation: $amount. ${if (historical) chance else "Maximum reported chance: $chance"}. Average wind: $averageSpeed.")
                 gust?.let { talkBackBuilder.append(" Peak gust: ${it.formatMeasure(activity, unitWidth = UnitWidth.LONG)}.") }
                 dailyItem.contentDescription = talkBackBuilder.toString()
                 dailyItem.setOnClickListener(null)

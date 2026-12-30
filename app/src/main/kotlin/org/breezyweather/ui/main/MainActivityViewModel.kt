@@ -582,28 +582,46 @@ class MainActivityViewModel @Inject constructor(
         }
     }
 
-    fun isFavorite(location: Location?): Boolean =
-        location != null && validLocationList.value.any { it.formattedId == location.formattedId }
+    fun isFavorite(location: Location?, saved: List<Location> = validLocationList.value): Boolean {
+        if (location?.isUsable != true) return false
+        if (!location.isCurrentPosition) return saved.any { it.formattedId == location.formattedId }
 
-    /** Only the star writes an unsaved search result to the Favorites database. */
+        val point = LatLng(location.latitude, location.longitude)
+        // Allow for ordinary GPS drift when checking whether the current point is already saved.
+        return saved.any {
+            !it.isCurrentPosition && it.isUsable &&
+                SphericalUtil.computeDistanceBetween(point, LatLng(it.latitude, it.longitude)) <= 25.0
+        }
+    }
+
+    /** The star persists a search result or a fixed copy of the current GPS point. */
     fun toggleCurrentFavorite() {
         val location = currentLocation.value?.location ?: return
-        if (!location.isUsable || location.isCurrentPosition || _favoriteUpdating.value) return
-        val removing = isFavorite(location)
+        if (!location.isUsable || _favoriteUpdating.value) return
+        val currentPosition = location.isCurrentPosition
+        val removing = !currentPosition && isFavorite(location)
+        val favorite = if (currentPosition) location.copy(isCurrentPosition = false) else location
         _favoriteUpdating.value = true
-        if (!removing) cancelPreviewRequest()
+        if (!removing && !currentPosition) cancelPreviewRequest()
         viewModelScope.launch {
             var success = false
+            var alreadySaved = false
             try {
                 locationWrites.withLock {
+                    if (currentPosition && isFavorite(location)) {
+                        alreadySaved = true
+                        return@withLock
+                    }
                     success = withContext(Dispatchers.IO) {
                         if (removing) {
                             locationRepository.delete(location.formattedId)
                             locationRepository.getLocation(location.formattedId, withParameters = false) == null
                         } else {
-                            val added = locationRepository.appendFavorite(location)
-                            if (added && location.weather != null) {
-                                runCatching { weatherRepository.insert(location, location.weather!!) }
+                            val added = locationRepository.appendFavorite(favorite)
+                            if (added) {
+                                favorite.weather?.let { weather ->
+                                    runCatching { weatherRepository.insert(favorite, weather) }
+                                }
                             }
                             added
                         }
@@ -611,9 +629,9 @@ class MainActivityViewModel @Inject constructor(
                     if (success) {
                         val stillCurrent = currentLocation.value?.location?.formattedId == location.formattedId
                         val updated = if (removing) validLocationList.value.filterNot { it.formattedId == location.formattedId }
-                        else validLocationList.value.filterNot { it.formattedId == location.formattedId } + location
+                        else validLocationList.value.filterNot { it.formattedId == favorite.formattedId } + favorite
                         _validLocationList.value = updated
-                        if (stillCurrent) {
+                        if (stillCurrent && !currentPosition) {
                             if (removing) {
                                 // The current forecast stays visible, but is no longer persisted.
                                 cancelRequest()
@@ -643,12 +661,14 @@ class MainActivityViewModel @Inject constructor(
             } finally {
                 _favoriteUpdating.value = false
             }
-            if (!success) {
+            if (alreadySaved) {
+                SnackbarHelper.showSnackbar(getApplication<Application>().getString(R.string.rainshine_current_location_already_saved))
+            } else if (!success) {
                 SnackbarHelper.showSnackbar(getApplication<Application>().getString(R.string.rainshine_favorite_failed))
             }
             // An unfinished preview whose request was cancelled on starring must now load normally
             // if persisted, or resume its ephemeral request if the save failed.
-            checkToUpdateCurrentLocation()
+            if (!currentPosition) checkToUpdateCurrentLocation()
         }
     }
 

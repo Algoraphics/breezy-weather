@@ -8,11 +8,10 @@ Only outstanding work. Keep completed features in release history, not this list
 - [ ] **Validate forecast map layers.** Verify radar frame swaps no longer flash blank while scrubbing, new common translucent panels, and availability of cloud/temperature/wind provider tiles on the phone. Preserve actual times and source attribution.
 - [ ] **Map data use.** Benchmark cold and cached vector-street loading against raster topo. Consider a simpler vector style or deliberate offline-area downloads within [OpenFreeMap's terms](https://openfreemap.org/tos/) if needed.
 
-## Historical weather & climate validation
+## Historical weather validation
 
 - [ ] Validate the previous 14 local days and elapsed hours on daily/hourly cards, including the transition to the forecast, location switches, unavailable gaps and daylight-saving days. Cards open at today/current hour and preserve scroll on forecast refresh. Historical values are estimates, not station observations.
-- [ ] Verify monthly average highs/lows card (five visible months centered now), all 12 months, and detailed precipitation/wind charts. The initial 1991–2020 ERA5 fill is user-initiated, throttled and resumable; verify rate accounting, cache retention, missing fields, and no extra network fetch on ordinary refresh. No paid service.
-- [ ] Verify the location-specific History page and calendar date picker ±14 days, with historical/forecast seam, unsaved locations, and unavailable dates. Optional later: tap historical day for hourly details; wet-day count/prevailing wind, NOAA normals or higher-resolution monthly data if useful.
+- [ ] Verify the Historical weather toolbar shortcut and calendar date picker ±14 days, with historical/forecast seam, unsaved locations, and unavailable dates. Optional later: tap a historical day for hourly details, and revisit monthly averages if a fast coordinate-based data source is available.
 
 ## Other features
 

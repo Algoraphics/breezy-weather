@@ -20,7 +20,6 @@ import android.annotation.SuppressLint
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import breezyweather.domain.location.model.Location
-import java.time.LocalDate
 import org.breezyweather.common.activities.BreezyActivity
 import org.breezyweather.common.options.appearance.DailyTrendDisplay
 import org.breezyweather.domain.settings.SettingsManager
@@ -52,12 +51,12 @@ class DailyTrendAdapter(
         }
     private var selectedIndexCache = -1
 
-    fun bindData(location: Location, selectedHistoryDate: LocalDate? = null) {
+    fun bindData(location: Location) {
         val provider = ResourcesProviderFactory.newInstance
         val tempUnit = SettingsManager.getInstance(activity).getTemperatureUnit(activity)
 
         if (combinedOverview) {
-            adapters = arrayOf(DailyTemperatureAdapter(activity, location, provider, tempUnit, combinedOverview = true, selectedHistoryDate = selectedHistoryDate))
+            adapters = arrayOf(DailyTemperatureAdapter(activity, location, provider, tempUnit, combinedOverview = true))
             selectedIndex = 0
             return
         }

@@ -8,6 +8,12 @@
         android:icon="@drawable/ic_rainshine_star_outline"
         app:showAsAction="always" />
 
+    <item android:id="@+id/action_rainshine_history"
+        android:title="@string/rainshine_historical_weather"
+        android:orderInCategory="45"
+        android:icon="@drawable/ic_rainshine_history"
+        app:showAsAction="always" />
+
     <item android:id="@+id/action_forecast_map"
         android:title="@string/rainshine_map"
         android:orderInCategory="50"
