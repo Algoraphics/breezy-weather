@@ -129,6 +129,15 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
     private var layerAnimationGeneration = 0
     private var embeddedMap: ForecastMapPanel? = null
     private var restoredMapState: Bundle? = null
+    // MapView creation must run on the UI thread, but never on the forecast's startup path.
+    private val preloadMap = Runnable {
+        if (isActivityResumed && !isFinishing && !isDestroyed && binding.drawerLayout == null &&
+            embeddedMap == null && !supportFragmentManager.isStateSaved
+        ) {
+            parkEmbeddedMap()
+            ensureEmbeddedMap()
+        }
+    }
     private val mapEdgeBack by lazy { MapEdgeBackGesture(this) }
     private val layerBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -281,6 +290,18 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         initModel(savedInstanceState == null)
         initView()
         onBackPressedDispatcher.addCallback(this, layerBackCallback)
+        // Refresh the hidden map's camera as soon as a different usable location becomes current.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.currentLocation.collect { updated ->
+                    if (layerDestination != ForecastSwipeDestination.MAP) {
+                        updated?.location?.takeIf { it.isUsable }?.let {
+                            embeddedMap?.updateInitialLocation(it.latitude, it.longitude)
+                        }
+                    }
+                }
+            }
+        }
         restoredMapState = savedInstanceState?.getBundle("rainshine_map_state")
         val restoredLayer = savedInstanceState?.getString("rainshine_open_layer")
             ?.let { runCatching { ForecastSwipeDestination.valueOf(it) }.getOrNull() }
@@ -328,7 +349,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
     override fun onStart() {
         super.onStart()
-        if (layerDestination == ForecastSwipeDestination.MAP) embeddedMap?.onStart()
+        embeddedMap?.onStart()
 
         if (BreezyWeather.instance.isImpersonatingBreezyWeather) {
             viewModel.emptyLocationListFake()
@@ -356,10 +377,15 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
     override fun onResume() {
         super.onResume()
-        if (layerDestination == ForecastSwipeDestination.MAP) embeddedMap?.onResume()
+        embeddedMap?.onResume()
+        if (binding.drawerLayout == null && embeddedMap == null) {
+            // Let Home and the location list lay out first. Map style/tiles load independently.
+            binding.root.postDelayed(preloadMap, 250)
+        }
     }
 
     override fun onPause() {
+        binding.root.removeCallbacks(preloadMap)
         embeddedMap?.onPause()
         super.onPause()
     }
@@ -383,6 +409,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
     }
 
     override fun onDestroy() {
+        binding.root.removeCallbacks(preloadMap)
         embeddedMap?.onDestroy()
         embeddedMap = null
         super.onDestroy()
@@ -893,6 +920,51 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         view.translationX = layerOffset(destination, view, layerProgress)
     }
 
+    private fun ensureEmbeddedMap(): ForecastMapPanel {
+        val location = viewModel.currentLocation.value?.location?.takeIf { it.isUsable }
+        val lat = location?.latitude ?: Double.NaN
+        val lon = location?.longitude ?: Double.NaN
+        val map = embeddedMap ?: ForecastMapPanel(
+            this, lat, lon, restoredMapState, embedded = true,
+            onClose = { dismissForecastLayer() },
+            onSelect = { latitude, longitude ->
+                dismissForecastLayer()
+                viewModel.askToAddLocation(this, latitude, longitude, exactPoint = true)
+            },
+            onFallback = { latitude, longitude ->
+                dismissForecastLayer(animate = false)
+                openForecastMapActivity.launch(Intent(this, RasterForecastMapActivity::class.java)
+                    .putExtra("latitude", latitude).putExtra("longitude", longitude))
+            }
+        ).also {
+            embeddedMap = it
+            restoredMapState = null
+            layerContainer(ForecastSwipeDestination.MAP).addView(it.root, ViewGroup.LayoutParams(-1, -1))
+        }
+        map.updateInitialLocation(lat, lon)
+        ViewCompat.requestApplyInsets(map.root)
+        if (isActivityStarted) map.onStart()
+        if (isActivityResumed) map.onResume()
+        return map
+    }
+
+    private fun parkEmbeddedMap() {
+        // Keep the TextureView attached, measured and VISIBLE so MapLibre can load tiles
+        // behind an opaque Home rather than waiting for its first swipe. A negative Z puts
+        // this layer below Home and the location list without detaching/recreating it.
+        val home = findViewById<View>(R.id.fragment)
+        home.setBackgroundColor(getThemeColor(android.R.attr.colorBackground) or Color.BLACK)
+        home.isClickable = true
+        val view = layerContainer(ForecastSwipeDestination.MAP)
+        view.translationZ = -1f
+        view.translationX = 0f
+        view.visibility = View.VISIBLE
+        view.isClickable = false
+        view.clearFocus()
+        view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+
     private fun prepareForecastLayer(destination: ForecastSwipeDestination): ViewGroup? {
         if (binding.drawerLayout != null || supportFragmentManager.isStateSaved) return null
         val view = layerContainer(destination)
@@ -912,30 +984,11 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
                     .commitNow()
             }
         } else {
-            val location = viewModel.currentLocation.value?.location?.takeIf { it.isUsable }
-            val lat = location?.latitude ?: Double.NaN
-            val lon = location?.longitude ?: Double.NaN
-            val map = embeddedMap ?: ForecastMapPanel(
-                this, lat, lon, restoredMapState, embedded = true,
-                onClose = { dismissForecastLayer() },
-                onSelect = { latitude, longitude ->
-                    dismissForecastLayer()
-                    viewModel.askToAddLocation(this, latitude, longitude, exactPoint = true)
-                },
-                onFallback = { latitude, longitude ->
-                    dismissForecastLayer(animate = false)
-                    openForecastMapActivity.launch(Intent(this, RasterForecastMapActivity::class.java)
-                        .putExtra("latitude", latitude).putExtra("longitude", longitude))
-                }
-            ).also {
-                embeddedMap = it
-                restoredMapState = null
-                view.addView(it.root, ViewGroup.LayoutParams(-1, -1))
-            }
-            map.updateInitialLocation(lat, lon)
-            ViewCompat.requestApplyInsets(map.root)
-            if (isActivityStarted) map.onStart()
-            if (isActivityResumed) map.onResume()
+            // Bring the already attached/renderable map above Home without recreating its surface.
+            view.translationZ = 0f
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            view.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            ensureEmbeddedMap()
         }
         return view
     }
@@ -1027,9 +1080,13 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         ++layerAnimationGeneration
         val view = layerContainer(destination)
         view.animate().cancel()
-        view.visibility = View.GONE
-        view.translationX = 0f
-        if (destination == ForecastSwipeDestination.MAP) embeddedMap?.onStop()
+        if (destination == ForecastSwipeDestination.MAP) {
+            // Keep the visible-but-covered map warm throughout this foreground session.
+            parkEmbeddedMap()
+        } else {
+            view.visibility = View.GONE
+            view.translationX = 0f
+        }
         layerDestination = null
         layerOpened = false
         layerProgress = 0f
