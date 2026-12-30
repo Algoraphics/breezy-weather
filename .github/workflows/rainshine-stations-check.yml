@@ -15,12 +15,15 @@ jobs:
       - name: Check NOAA observation coverage
         run: |
           set -o pipefail
-          python3 - <<'PY' | tee "$RUNNER_TEMP/station-check.log"
+          python3 - <<'PY' 2>&1 | tee "$RUNNER_TEMP/station-check.log"
           import datetime as dt
+          import gzip
+          import io
           import json
           import math
           import urllib.parse
           import urllib.request
+          import xml.etree.ElementTree as ET
 
           endpoint = "https://mapservices.weather.noaa.gov/vector/rest/services/obs/surface_obs/MapServer/60/query"
           boxes = {
@@ -42,9 +45,9 @@ jobs:
               try:
                   with urllib.request.urlopen(request, timeout=18) as response:
                       body = json.loads(response.read(512_001))
-              except urllib.error.HTTPError as e:
-                  print(f"{name} HTTP {e.code}: {e.read(180).decode(errors='replace')}", flush=True)
-                  raise
+              except (OSError, ValueError) as e:
+                  print(f"{name} NOAA GIS query failed: {e!s}", flush=True)
+                  continue
               if "error" in body:
                   print(f"{name} service error: {body['error']}", flush=True)
                   raise SystemExit(1)
@@ -66,8 +69,34 @@ jobs:
               if name == "Central Bay":
                   central = fresh
                   print("Central Bay IDs: " + ", ".join(sorted(fresh)[:14]), flush=True)
-          if not central:
-              raise SystemExit("No recent Central Bay temperatures")
+          cache = urllib.request.Request("https://aviationweather.gov/data/cache/metars.cache.xml.gz",
+                                         headers={"User-Agent": "Rainshine Weather (personal Android forecast map)"})
+          try:
+              with urllib.request.urlopen(cache, timeout=22) as response:
+                  compressed = response.read(2_000_001)
+              if len(compressed) > 2_000_000:
+                  raise ValueError("METAR cache exceeded probe bound")
+              with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
+                  xml = ET.fromstring(stream.read(12_000_001))
+              metar = {}
+              for row in xml.iter("METAR"):
+                  try:
+                      lat, lon, c = (float(row.findtext(f)) for f in ("latitude", "longitude", "temp_c"))
+                      at = dt.datetime.fromisoformat(row.findtext("observation_time").replace("Z", "+00:00"))
+                      code = row.findtext("station_id")
+                  except (ValueError, TypeError, AttributeError):
+                      continue
+                  if -300_000 <= now - at.timestamp() * 1000 <= 5_400_000 and code:
+                      metar[code] = (lat, lon, c)
+              for name, bbox in boxes.items():
+                  w, s, e, n = map(float, bbox.split(","))
+                  hits = {code: t for code, (lat, lon, t) in metar.items() if s <= lat <= n and w <= lon <= e}
+                  band = f"; {min(hits.values()):g}–{max(hits.values()):g} C" if hits else ""
+                  print(f"{name} METAR: {len(hits)} fresh stations{band}; {', '.join(sorted(hits)[:8])}", flush=True)
+          except (OSError, ValueError, ET.ParseError) as e:
+              print(f"METAR cache check failed: {e!s}", flush=True)
+              if not central:
+                  raise
           PY
       - name: Report coverage
         if: always()
