@@ -106,10 +106,7 @@ class RasterForecastMapActivity : Activity() {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 window.isNavigationBarContrastEnforced = tappableBottom > 0
             }
-            creditInsetPx = maxOf(
-                tappableBottom,
-                insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom
-            )
+            creditInsetPx = insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom
             applyMapTopInset(view)
             insets
         }

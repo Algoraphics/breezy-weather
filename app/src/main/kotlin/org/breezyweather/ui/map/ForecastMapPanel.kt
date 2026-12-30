@@ -222,7 +222,7 @@ internal class ForecastMapPanel(
             val cutoutBottom = insets.getInsets(WindowInsetsCompat.Type.displayCutout()).bottom
             tappableNavBottom = tappableBottom
             if (!embedded || ownsSystemBarStyle) applyWindowStyle()
-            creditInset = maxOf(tappableBottom, cutoutBottom)
+            creditInset = cutoutBottom
             updateControlsInsets()
             insets
         }
@@ -373,7 +373,8 @@ internal class ForecastMapPanel(
                 bottomMargin = bottomInset + dp(offset)
             }
         }
-        // At the physical bottom in gesture mode; keep links outside tappable system controls.
+        // Anchor credits at the physical screen edge, including beneath translucent navigation.
+        // The actual map controls still use bottomInset. Links are usable when system controls hide.
         attribution.layoutParams = (attribution.layoutParams as FrameLayout.LayoutParams).apply {
             bottomMargin = creditInset + dp(1)
         }

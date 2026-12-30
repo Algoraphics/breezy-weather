@@ -71,7 +71,7 @@ const manifest = fs.readFileSync('app/src/main/AndroidManifest.xml','utf8');
 const topoStyle = JSON.parse(fs.readFileSync('app/src/main/assets/rainshine-topo-style.json','utf8'));
 assert.match(native,/https:\/\/tiles\.openfreemap\.org\/styles\/liberty/);
 assert.match(native,/setPrefetchZoomDelta\(0\)/);
-assert.match(native,/creditInset = maxOf\(tappableBottom, cutoutBottom\)/);
+assert.match(native,/creditInset = cutoutBottom/);
 assert.match(native,/© OpenMapTiles · OpenStreetMap/);
 assert.match(native,/Gravity\.BOTTOM or Gravity\.END/);
 assert.match(native,/getCurrentLocation\(manager, provider, signal/);
