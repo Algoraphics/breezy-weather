@@ -6,7 +6,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1])
 assert.equal(scripts.length, 2);
 new Function(scripts[0]); // bundled Leaflet parses
 const source = scripts[1].replace('__RAINSHINE_LAT__','37.6').replace('__RAINSHINE_LON__','-122.4').replace('__RAINSHINE_HAS_INITIAL__','true');
-const elements = Object.fromEntries(['layers','selectedElevation','tileError','cancel'].map(id=>[id,{style:{}}]));
+const elements = Object.fromEntries(['layers','tileError','cancel'].map(id=>[id,{style:{}}]));
 function element(tag){return {tag,style:{},children:[],attributes:{},appendChild(child){this.children.push(child)},setAttribute(key,value){this.attributes[key]=value}}}
 let click,tile,latlon,popupLat,popupContent,popupOptions,options,attributionPrefix,pending=[];
 const map={setView(){return this},hasLayer(l){return l===tile},removeLayer(){tile=null},on(event,cb){assert.equal(event,'click');click=cb},attributionControl:{setPrefix(v){attributionPrefix=v}}};
@@ -18,7 +18,7 @@ const L={
  DomEvent:{disableClickPropagation(){}}
 };
 const location={href:''};
-const fetch=(url)=>{pending.push(url);return Promise.resolve({ok:true,json:()=>Promise.resolve({elevation:[1500]})})};
+const fetch=(url)=>{pending.push(url);throw new Error('Unexpected fetch')};
 const css={};
 const document={getElementById:id=>elements[id],createElement:element,documentElement:{style:{setProperty:(k,v)=>{css[k]=v}}}};
 const window={devicePixelRatio:3};
@@ -39,15 +39,14 @@ assert.equal(options.zoomControl,false);
 assert.equal(attributionPrefix,false,'Remove redundant library link only');
 assert.match(tile.opts.attribution,/OpenStreetMap<\/a>/);
 assert.match(html,/\.leaflet-bottom\{bottom:var\(--rainshine-credit-inset\)\}/);
-assert.equal(pending.length,0,'No elevation request before selecting a point');
+assert.equal(pending.length,0,'No network request before selecting a point');
 assert.match(tile.url,/openstreetmap/);
 elements.layers.onclick();assert.match(tile.url,/USGSTopo/);
 assert.equal(savedLayer['rainshine.map.layer'],'topo');
 execute(L,document,location,fetch,AbortController,storage,window);
 assert.match(tile.url,/USGSTopo/,'Map style is remembered');
 click({latlng:{lat:37.75432,lng:-119.59321}});
-assert.equal(pending.length,1);
-assert.match(pending[0],/latitude=37.754320/);
+assert.equal(pending.length,0,'Selecting a point should not fetch elevation');
 assert.equal(popupLat[0],37.75432);
 assert.equal(latlon[0],37.75432);
 assert.equal(popupContent.textContent,'Save');
@@ -69,6 +68,8 @@ const standalone = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map
 const mainActivity = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/main/MainActivity.kt','utf8');
 const manifest = fs.readFileSync('app/src/main/AndroidManifest.xml','utf8');
 const topoStyle = JSON.parse(fs.readFileSync('app/src/main/assets/rainshine-topo-style.json','utf8'));
+assert.equal(native.includes('/v1/elevation'),false);
+assert.equal(html.includes('/v1/elevation'),false);
 assert.match(native,/https:\/\/tiles\.openfreemap\.org\/styles\/liberty/);
 assert.match(native,/setPrefetchZoomDelta\(0\)/);
 assert.match(native,/creditInset = cutoutBottom/);

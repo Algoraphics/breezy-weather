@@ -32,13 +32,7 @@ import androidx.core.location.LocationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 import org.breezyweather.R
-import org.json.JSONObject
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -47,8 +41,6 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import kotlin.math.max
 
@@ -81,7 +73,6 @@ internal class ForecastMapPanel(
     private lateinit var layers: ImageButton
     private lateinit var use: TextView
     private lateinit var attribution: TextView
-    private lateinit var elevation: TextView
     private lateinit var error: TextView
     private lateinit var scrim: View
     private lateinit var bottomScrim: View
@@ -97,11 +88,6 @@ internal class ForecastMapPanel(
     private val locationSignals = mutableListOf<CancellationSignal>()
     private var locationGeneration = 0
     private var locationTimeout: Runnable? = null
-    private val http = OkHttpClient.Builder()
-        .callTimeout(12, TimeUnit.SECONDS)
-        .build()
-    private var elevationCall: Call? = null
-    private var elevationGeneration = 0
 
     init {
         initialize(savedInstanceState)
@@ -180,17 +166,6 @@ internal class ForecastMapPanel(
             marginStart = dp(3)
             marginEnd = dp(68)
             bottomMargin = dp(3)
-        })
-        elevation = pill("").apply {
-            textSize = 12f
-            minHeight = 0
-            minimumHeight = 0
-            visibility = View.GONE
-        }
-        root.addView(elevation, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            marginStart = dp(12)
-            marginEnd = dp(68)
-            bottomMargin = dp(36)
         })
         use = pill(activity.getString(R.string.rainshine_map_use_point)).apply {
             setTextColor(Color.BLACK)
@@ -274,7 +249,6 @@ internal class ForecastMapPanel(
                 validPoint(point.latitude, point.longitude)?.let {
                     selected = it
                     updateAnchoredViews()
-                    queryElevation(it)
                 }
                 true
             }
@@ -288,7 +262,6 @@ internal class ForecastMapPanel(
             loadMapStyle()
             savedInstanceState?.let { state ->
                 selected = validPoint(state.getDouble("selectedLat", Double.NaN), state.getDouble("selectedLon", Double.NaN))
-                selected?.let { queryElevation(it) }
             }
             updateAnchoredViews()
         }
@@ -373,9 +346,6 @@ internal class ForecastMapPanel(
         initialLatitude = latitude
         initialLongitude = longitude
         selected = null
-        elevationGeneration++
-        elevationCall?.cancel()
-        if (::elevation.isInitialized) elevation.visibility = View.GONE
         map?.let { ready ->
             val initial = validPoint(latitude, longitude)
             ready.cameraPosition = CameraPosition.Builder()
@@ -395,10 +365,9 @@ internal class ForecastMapPanel(
                 if (control === back) marginStart = dp(12)
             }
         }
-        for ((control, offset) in listOf(recenter to 12, compass to 70, layers to 128, elevation to 36)) {
+        for ((control, offset) in listOf(recenter to 12, compass to 70, layers to 128)) {
             control.layoutParams = (control.layoutParams as FrameLayout.LayoutParams).apply {
-                bottomMargin = bottomInset + dp(offset) +
-                    if (control === elevation) (weatherLayers?.timelineHeight ?: 0) else 0
+                bottomMargin = bottomInset + dp(offset)
             }
         }
         // Anchor credits at the physical screen edge, including beneath translucent navigation.
@@ -576,36 +545,6 @@ internal class ForecastMapPanel(
         }
     }
 
-    private fun queryElevation(point: LatLng) {
-        val generation = ++elevationGeneration
-        elevationCall?.cancel()
-        elevation.visibility = View.VISIBLE
-        elevation.setText(R.string.rainshine_map_elevation_wait)
-        val request = Request.Builder()
-            .url("https://api.open-meteo.com/v1/elevation?latitude=${point.latitude}&longitude=${point.longitude}")
-            .header("User-Agent", "Rainshine/0.1 (+https://github.com/Algoraphics/breezy-weather)")
-            .build()
-        elevationCall = http.newCall(request).also { call ->
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) = showElevation(generation, null)
-                override fun onResponse(call: Call, response: Response) {
-                    val value = response.use {
-                        if (!it.isSuccessful) null else runCatching {
-                            JSONObject(it.body.string()).getJSONArray("elevation").getDouble(0)
-                        }.getOrNull()?.takeIf { h -> h.isFinite() }
-                    }
-                    showElevation(generation, value)
-                }
-            })
-        }
-    }
-    private fun showElevation(generation: Int, meters: Double?) = activity.runOnUiThread {
-        if (!disposed && !activity.isFinishing && !activity.isDestroyed && elevationGeneration == generation) {
-            elevation.text = if (meters == null) activity.getString(R.string.rainshine_map_elevation_unavailable)
-            else activity.getString(R.string.rainshine_map_elevation_format, (meters * 3.2808399).roundToInt(), meters.roundToInt())
-        }
-    }
-
     fun onStart() {
         if (disposed || started) return
         started = true
@@ -652,8 +591,6 @@ internal class ForecastMapPanel(
         weatherLayers?.onDestroy()
         weatherLayers = null
         onStop()
-        elevationGeneration++
-        elevationCall?.cancel()
         mapView?.onDestroy()
         mapView = null
         map = null
