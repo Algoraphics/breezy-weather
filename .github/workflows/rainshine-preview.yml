@@ -77,6 +77,7 @@ jobs:
       - name: Align, sign and verify APKs
         id: sign
         env:
+          RAINSHINE_CERTIFICATE_SHA256: "bbde060f3473981601850aaa87319da8498e3ecd967e3bd365465836a809a567"
           RAINSHINE_KEYSTORE_BASE64: ${{ github.ref == 'refs/heads/main' && secrets.RAINSHINE_KEYSTORE_BASE64 || '' }}
           RAINSHINE_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.RAINSHINE_KEYSTORE_PASSWORD || '' }}
         run: |
@@ -105,6 +106,10 @@ jobs:
             digest="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/signer-$abi.txt")"
             if [[ ! "$digest" =~ ^[[:xdigit:]]{64}$ || ( -n "$signer" && "$signer" != "$digest" ) ]]; then
               echo "::error::Could not verify an identical signing certificate on both APKs."
+              exit 1
+            fi
+            if [[ "$GITHUB_REF" == "refs/heads/main" && "${digest,,}" != "$RAINSHINE_CERTIFICATE_SHA256" ]]; then
+              echo "::error::The APK signer does not match the permanent Rainshine certificate."
               exit 1
             fi
             signer="$digest"
@@ -155,23 +160,7 @@ jobs:
             title="Rainshine install-tested preview"
             notes="Release-mode preview APK signed with the permanent Rainshine key. Signature, ZIP alignment, and universal APK install/launch beside original Breezy verified on an Android 15 emulator. Only the ARM64 APK is published; universal APK is retained inside CI for emulator test."
           fi
-          notes="$notes"
-          gh release create "$tag" dist/Rainshine-arm64-v8a-preview.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
-          echo "release_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_OUTPUT"
-      - name: Report preview result
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          JOB_STATUS: ${{ job.status }}
-          RELEASE_URL: ${{ steps.publish.outputs.release_url }}
-        run: |
-          state=failure
-          target="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if [ "$JOB_STATUS" = "success" ]; then state=success; fi
-          if [ -n "$RELEASE_URL" ]; then target="$RELEASE_URL"; fi
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
-            -f "state=$state" -f context=rainshine/preview -f "target_url=$target"
-\n\n'"Signing certificate SHA-256: $SIGNER_SHA256"
+          printf -v notes '%s\n\nSigning certificate SHA-256: %s' "$notes" "$SIGNER_SHA256"
           gh release create "$tag" dist/Rainshine-arm64-v8a-preview.apk dist/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
           echo "release_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_OUTPUT"
       - name: Report preview result
