@@ -15,6 +15,7 @@ import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import org.breezyweather.R
 
 class RasterForecastMapActivity : Activity() {
     private var mapView: WebView? = null
@@ -30,6 +31,10 @@ class RasterForecastMapActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_left, R.anim.slide_out_right)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.slide_in_right, R.anim.slide_out_left)
+        }
         val lat = intent.getDoubleExtra("latitude", Double.NaN)
         val lon = intent.getDoubleExtra("longitude", Double.NaN)
         val hasInitial = lat.isFinite() && lon.isFinite() &&
@@ -133,6 +138,14 @@ class RasterForecastMapActivity : Activity() {
                 setResult(RESULT_OK, result)
                 finish()
             }
+        }
+    }
+
+    override fun finish() {
+        super.finish()
+        if (android.os.Build.VERSION.SDK_INT < 34) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         }
     }
 

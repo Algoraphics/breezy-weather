@@ -86,6 +86,10 @@ class ForecastMapActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_left, R.anim.slide_out_right)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.slide_in_right, R.anim.slide_out_left)
+        }
         try {
             MapLibre.getInstance(this)
             mapView = MapView(this, MapLibreMapOptions().setPrefetchZoomDelta(0))
@@ -530,6 +534,14 @@ class ForecastMapActivity : Activity() {
             outState.putDouble("selectedLon", it.longitude)
         }
     }
+    override fun finish() {
+        super.finish()
+        if (Build.VERSION.SDK_INT < 34) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+        }
+    }
+
     override fun onDestroy() {
         cancelLocation()
         elevationGeneration++

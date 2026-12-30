@@ -19,15 +19,12 @@ package org.breezyweather.ui.main.fragments
 import android.animation.Animator
 import android.annotation.SuppressLint
 import android.content.res.Configuration
-import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -39,7 +36,6 @@ import breezyweather.domain.location.model.Location
 import kotlinx.coroutines.launch
 import org.breezyweather.R
 import org.breezyweather.common.activities.BreezyActivity
-import org.breezyweather.common.activities.livedata.EqualtableLiveData
 import org.breezyweather.common.extensions.density
 import org.breezyweather.common.extensions.doOnApplyWindowInsets
 import org.breezyweather.common.extensions.getBlocksPerRow
@@ -76,7 +72,6 @@ class HomeFragment : MainModuleFragment() {
     private var recyclerViewAnimator: Animator? = null
     private var resourceProvider: ResourceProvider? = null
 
-    private val previewOffset = EqualtableLiveData(0)
     private var callback: Callback? = null
     private var lastCurrentLocation: Location? = null
 
@@ -210,16 +205,7 @@ class HomeFragment : MainModuleFragment() {
 
         binding.switchLayout.setOnSwitchListener(switchListener)
         binding.switchLayout.reset()
-        binding.indicator.setSwitchView(binding.switchLayout)
-        binding.indicator.setCurrentIndicatorColor(Color.WHITE)
-        binding.indicator.setIndicatorColor(
-            ColorUtils.setAlphaComponent(Color.WHITE, (0.5 * 255).toInt())
-        )
-        binding.indicator.doOnApplyWindowInsets { view, insets ->
-            view.updatePadding(
-                bottom = insets.bottom
-            )
-        }
+        binding.indicator.visibility = View.GONE
 
         binding.refreshLayout.setOnRefreshListener {
             viewModel.updateWithUpdatingChecking(
@@ -268,7 +254,6 @@ class HomeFragment : MainModuleFragment() {
             view.updatePadding(bottom = insets.bottom)
         }
         binding.recyclerView.addOnScrollListener(OnScrollListener().also { scrollListener = it })
-        binding.recyclerView.setOnTouchListener(indicatorStateListener)
 
         if (isAdded && context != null) {
             updatePreviewSubviews()
@@ -302,22 +287,6 @@ class HomeFragment : MainModuleFragment() {
             }
         }
 
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.indicator.collect {
-                    binding.switchLayout.isEnabled = it.total > 1
-
-                    if (binding.switchLayout.totalCount != it.total ||
-                        binding.switchLayout.position != it.index
-                    ) {
-                        binding.switchLayout.setData(it.index, it.total)
-                        binding.indicator.setSwitchView(binding.switchLayout)
-                    }
-
-                    binding.indicator.visibility = if (it.total > 1) View.VISIBLE else View.GONE
-                }
-            }
-        }
     }
 
     private fun updateDayNightColors() {
@@ -402,7 +371,7 @@ class HomeFragment : MainModuleFragment() {
     }
 
     private fun updatePreviewSubviews() {
-        val location = viewModel.getValidLocation(previewOffset.value)
+        val location = viewModel.currentLocation.value?.location
         val daylight = WeatherViewController.isDaylight(location)
         val backgroundWeatherKind = if (SettingsManager.getInstance(requireContext()).mainScreenBackgroundEnabled) {
             WeatherViewController.getWeatherKind(location)
@@ -458,43 +427,17 @@ class HomeFragment : MainModuleFragment() {
         this.callback = callback
     }
 
-    // on touch listener.
-
-    @SuppressLint("ClickableViewAccessibility")
-    private val indicatorStateListener = View.OnTouchListener { _, event ->
-        when (event.action) {
-            MotionEvent.ACTION_MOVE ->
-                binding.indicator.setDisplayState(true)
-
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                binding.indicator.setDisplayState(false)
-        }
-        false
-    }
-
-    // on swipe listener (swipe switch layout).
-
+    // Swipe left opens Locations; swipe right opens the point forecast map.
     private val switchListener = object : SwipeSwitchLayout.OnSwitchListener {
-
-        override fun onSwiped(swipeDirection: Int, progress: Float) {
-            binding.indicator.setDisplayState(progress != 0f)
-
-            if (progress >= 1) {
-                previewOffset.setValue(
-                    if (swipeDirection == SwipeSwitchLayout.SWIPE_DIRECTION_LEFT) 1 else -1
-                )
-            } else {
-                previewOffset.setValue(0)
-            }
-        }
+        override fun onSwiped(swipeDirection: Int, progress: Float) = Unit
 
         override fun onSwitched(swipeDirection: Int) {
-            binding.indicator.setDisplayState(false)
-
-            viewModel.offsetLocation(
-                if (swipeDirection == SwipeSwitchLayout.SWIPE_DIRECTION_LEFT) 1 else -1
-            )
-            previewOffset.setValue(0)
+            if (!isAdded || isHidden || !isResumed) return
+            if (swipeDirection == SwipeSwitchLayout.SWIPE_DIRECTION_LEFT) {
+                (activity as? MainActivity)?.setManagementFragmentVisibility(true)
+            } else {
+                callback?.onForecastMapClicked()
+            }
         }
     }
 

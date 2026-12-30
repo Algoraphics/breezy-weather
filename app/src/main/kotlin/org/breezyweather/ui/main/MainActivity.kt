@@ -806,10 +806,10 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         val transaction = supportFragmentManager
             .beginTransaction()
             .setCustomAnimations(
-                if (isRtl) R.anim.slide_in_right else R.anim.slide_in_left,
-                if (isRtl) R.anim.slide_out_left else R.anim.slide_out_right,
-                if (isRtl) R.anim.slide_in_left else R.anim.slide_in_right,
-                if (isRtl) R.anim.slide_out_right else R.anim.slide_out_left
+                R.anim.slide_in_right,
+                R.anim.slide_out_left,
+                R.anim.slide_in_left,
+                R.anim.slide_out_right
             )
             .add(
                 R.id.fragment,
@@ -854,6 +854,10 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             }
         }
         openForecastMapActivity.launch(intent)
+        if (Build.VERSION.SDK_INT < 34) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
+        }
     }
 
     override fun onEditIconClicked() {
