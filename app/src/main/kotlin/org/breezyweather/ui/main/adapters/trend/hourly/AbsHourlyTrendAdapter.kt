@@ -46,8 +46,16 @@ abstract class AbsHourlyTrendAdapter(
             location: Location,
             talkBackBuilder: StringBuilder,
             position: Int,
-            hourly: Hourly = location.weather!!.nextHourlyForecast[position],
-            isFirst: Boolean = position == 0,
+        ) = onBindView(activity, location, talkBackBuilder, position,
+            location.weather!!.nextHourlyForecast[position], position == 0)
+
+        fun onBindView(
+            activity: BreezyActivity,
+            location: Location,
+            talkBackBuilder: StringBuilder,
+            position: Int,
+            hourly: Hourly,
+            isFirst: Boolean,
         ) {
             val context = itemView.context
             talkBackBuilder

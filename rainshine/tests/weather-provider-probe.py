@@ -116,6 +116,23 @@ def main():
             print("CloudGIS time extent:", extent, flush=True)
         except Exception:
             pass
+        # Diagnose naming variants and whether a named layer's time dimension exists.
+        catalog = results["regional WMS catalog"].decode("utf-8", errors="replace")
+        names = re.findall(r"<(?:[\w.-]+:)?Name\b[^>]*>\s*([^<]+?)\s*</(?:[\w.-]+:)?Name\s*>", catalog, re.I)
+        for element, pattern in (("temp", r"temp|t2m|temperature"), ("wind", r"wspd|wind|wgust")):
+            candidates = [name for name in names if "conus" in name.lower() and re.search(pattern, name, re.I)]
+            print(f"{element} layer candidates: {', '.join(candidates[:12]) or 'none'}", flush=True)
+            for name in candidates[:4]:
+                match = re.search(r"<(?:[\w.-]+:)?Name\b[^>]*>\s*" + re.escape(name) + r"\s*</(?:[\w.-]+:)?Name\s*>", catalog, re.I)
+                if not match:
+                    continue
+                tail = catalog[match.end():match.end()+500000]
+                leaf = re.split(r"</?(?:[\w.-]+:)?Layer(?:\s|>)", tail, maxsplit=1, flags=re.I)[0]
+                dimension = re.search(r"<(?:[\w.-]+:)?(?:Dimension|Extent)\b[^>]*\bname\s*=\s*['\"]vtit['\"][^>]*>([^<]*)", leaf, re.I)
+                if dimension:
+                    print(f"layer dimension {name}: {dimension[1].strip()[:95]}", flush=True)
+                else:
+                    print(f"layer dimension {name}: no leaf vtit", flush=True)
         # Generic central-U.S. test tile (z=5 x=7 y=12), not a personal or device location.
         world = 20037508.342789244
         step = 2 * world / 32
