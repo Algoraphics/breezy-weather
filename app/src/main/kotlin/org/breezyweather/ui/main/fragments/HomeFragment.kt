@@ -24,6 +24,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.widget.TooltipCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
@@ -84,6 +85,7 @@ class HomeFragment : MainModuleFragment() {
     private var lastCurrentLocation: Location? = null
     private var renderedLocationId: String? = null
     private var coveredByLayer = false
+    private val forecastActionBounds = Rect()
 
     interface Callback {
         fun onForecastMapClicked()
@@ -203,28 +205,29 @@ class HomeFragment : MainModuleFragment() {
             )
         }
 
-        binding.toolbar.setNavigationOnClickListener {
-            callback?.onManageIconClicked()
+        binding.actionCurrentForecastLocation.setOnClickListener {
+            viewModel.jumpToCurrentLocation(requireContext())
         }
-        binding.toolbar.inflateMenu(R.menu.activity_main)
-        binding.toolbar.setOnMenuItemClickListener { menuItem ->
-            when (menuItem.itemId) {
-                R.id.action_rainshine_history -> {
-                    val location = viewModel.currentLocation.value?.location
-                    if (location?.isUsable == true) RainshineHistoryActivity.open(requireActivity() as BreezyActivity, location)
-                }
-                R.id.action_forecast_map -> callback?.onForecastMapClicked()
-                R.id.action_rainshine_favorite -> viewModel.toggleCurrentFavorite()
-                R.id.action_edit -> callback?.onEditIconClicked()
-                R.id.action_open_in_other_app -> callback?.onOpenInOtherAppIconClicked()
+        binding.actionForecastLocations.setOnClickListener { callback?.onManageIconClicked() }
+        binding.actionForecastMap.setOnClickListener { callback?.onForecastMapClicked() }
+        binding.actionRainshineHistory.setOnClickListener {
+            val location = visibleForecast()
+            if (location?.isUsable == true) {
+                RainshineHistoryActivity.open(requireActivity() as BreezyActivity, location)
             }
-            true
         }
-        // Keep Home focused on the forecast; location settings remain accessible from Locations.
-        binding.toolbar.menu.removeItem(R.id.action_edit)
-        binding.toolbar.menu.removeItem(R.id.action_open_in_other_app)
-        binding.toolbar.menu.findItem(R.id.action_rainshine_favorite)?.isVisible = false
-        binding.toolbar.menu.findItem(R.id.action_rainshine_history)?.isEnabled = false
+        binding.actionRainshineFavorite.setOnClickListener { viewModel.toggleCurrentFavorite() }
+        for (action in listOf(
+            binding.actionCurrentForecastLocation,
+            binding.actionForecastLocations,
+            binding.actionForecastMap,
+            binding.actionRainshineHistory
+        )) {
+            TooltipCompat.setTooltipText(action, action.contentDescription)
+        }
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            positionForecastActions()
+        }
 
         binding.switchLayout.interactiveLayer = resources.configuration.screenWidthDp < 640
         binding.switchLayout.setOnSwitchListener(switchListener)
@@ -307,17 +310,30 @@ class HomeFragment : MainModuleFragment() {
                 ) { current, saved, busy, opening ->
                     Triple(current?.location.takeUnless { opening }, saved, busy)
                 }.collect { (location, saved, busy) ->
-                    binding.toolbar.menu.findItem(R.id.action_rainshine_history)?.isEnabled = location?.isUsable == true
-                    binding.toolbar.menu.findItem(R.id.action_rainshine_favorite)?.apply {
-                        isVisible = location?.let { it.isCurrentPosition || it.isUsable } == true
-                        isEnabled = location?.isUsable == true && !busy
+                    val usable = location?.isUsable == true
+                    binding.actionRainshineHistory.apply {
+                        isEnabled = usable
+                        alpha = if (usable) 1f else 0.4f
+                    }
+                    binding.actionRainshineFavorite.apply {
+                        visibility = if (location?.let { it.isCurrentPosition || it.isUsable } == true) {
+                            View.VISIBLE
+                        } else {
+                            View.INVISIBLE
+                        }
+                        isEnabled = usable && !busy
+                        alpha = if (isEnabled) 1f else 0.4f
                         val starred = viewModel.isFavorite(location, saved)
-                        setIcon(if (starred) R.drawable.ic_rainshine_star_filled else R.drawable.ic_rainshine_star_outline)
-                        setTitle(when {
-                            starred && location?.isCurrentPosition == true -> R.string.rainshine_current_location_already_saved
-                            starred -> R.string.rainshine_remove_favorite
-                            else -> R.string.rainshine_add_favorite
-                        })
+                        setImageResource(if (starred) R.drawable.ic_rainshine_star_filled else R.drawable.ic_rainshine_star_outline)
+                        contentDescription = getString(
+                            when {
+                                starred && location?.isCurrentPosition == true ->
+                                    R.string.rainshine_current_location_already_saved
+                                starred -> R.string.rainshine_remove_favorite
+                                else -> R.string.rainshine_add_favorite
+                            }
+                        )
+                        TooltipCompat.setTooltipText(this, contentDescription)
                     }
                 }
             }
@@ -331,6 +347,49 @@ class HomeFragment : MainModuleFragment() {
             }
         }
 
+    }
+
+    // Keep the controls in the header's vertical space without resizing the forecast list.
+    private fun positionForecastActions() {
+        val actions = binding.forecastActions
+        val recycler = binding.recyclerView
+        if (recycler.height == 0) return
+
+        val viewport = forecastActionBounds
+        viewport.set(0, 0, recycler.width, recycler.height)
+        binding.root.offsetDescendantRectToMyCoords(recycler, viewport)
+        val forecastTop = viewport.top
+        val forecastBottom = viewport.bottom
+        val actionHeight = resources.getDimensionPixelSize(R.dimen.rainshine_forecast_action_height)
+        val desiredHeight = 5 * actionHeight
+        val minimumTop = binding.appBar.bottom - binding.toolbar.height
+
+        val hasForecast = (adapter?.itemCount ?: 0) > 0
+        val header = if (hasForecast) recycler.layoutManager?.findViewByPosition(0) else null
+        if (header == null && hasForecast) {
+            actions.visibility = View.INVISIBLE
+            return
+        }
+        val bottom = if (header == null) {
+            minOf(forecastBottom, forecastTop + desiredHeight)
+        } else {
+            viewport.set(0, 0, header.width, header.height)
+            binding.root.offsetDescendantRectToMyCoords(header, viewport)
+            minOf(forecastBottom, viewport.bottom)
+        }
+        val top = if (header == null) {
+            forecastTop
+        } else {
+            maxOf(minimumTop, minOf(viewport.top, bottom - desiredHeight))
+        }
+        val height = minOf(desiredHeight, bottom - top)
+        actions.visibility = if (bottom > forecastTop && height >= actionHeight) View.VISIBLE else View.INVISIBLE
+        if (actions.visibility == View.VISIBLE) {
+            actions.translationY = (top - actions.top).toFloat()
+            if (actions.layoutParams.height != height) {
+                actions.layoutParams = actions.layoutParams.apply { this.height = height }
+            }
+        }
     }
 
     private fun updateDayNightColors() {
@@ -384,6 +443,7 @@ class HomeFragment : MainModuleFragment() {
             currentAdapter.setNullWeather()
             currentAdapter.notifyDataSetChanged()
             renderedLocationId = null
+            positionForecastActions()
             return
         }
 
@@ -545,6 +605,7 @@ class HomeFragment : MainModuleFragment() {
             mScrollY = recyclerView.computeVerticalScrollOffset()
             weatherView.onScroll(mScrollY)
             adapter?.onScroll()
+            positionForecastActions()
         }
     }
 

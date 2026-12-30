@@ -27,9 +27,7 @@
                 android:background="@android:color/transparent"
                 android:elevation="0dp"
                 android:paddingEnd="@dimen/small_margin"
-                app:navigationIcon="@drawable/ic_list"
-                app:navigationContentDescription="@string/action_location_list"
-                app:navigationIconTint="?attr/colorSurfaceInverse"
+                app:contentInsetStart="56dp"
                 app:titleTextColor="?attr/colorSurfaceInverse"
                 app:titleTextAppearance="?attr/textAppearanceHeadline6"
                 tools:ignore="RtlSymmetry" />
@@ -91,5 +89,76 @@
         </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
     </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/forecast_actions"
+        android:layout_width="48dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:overScrollMode="never"
+        android:scrollbars="none"
+        android:visibility="invisible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/action_current_forecast_location"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/rainshine_forecast_action_height"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/rainshine_recenter_map"
+                android:scaleType="center"
+                app:srcCompat="@drawable/ic_rainshine_recenter"
+                app:tint="?attr/colorSurfaceInverse" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/action_forecast_locations"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/rainshine_forecast_action_height"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_location_list"
+                android:scaleType="center"
+                app:srcCompat="@drawable/ic_list"
+                app:tint="?attr/colorSurfaceInverse" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/action_forecast_map"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/rainshine_forecast_action_height"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/rainshine_map"
+                android:scaleType="center"
+                app:srcCompat="@drawable/ic_rainshine_map"
+                app:tint="?attr/colorSurfaceInverse" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/action_rainshine_history"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/rainshine_forecast_action_height"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/rainshine_historical_weather"
+                android:scaleType="center"
+                android:alpha="0.4"
+                android:enabled="false"
+                app:srcCompat="@drawable/ic_rainshine_history"
+                app:tint="?attr/colorSurfaceInverse" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/action_rainshine_favorite"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/rainshine_forecast_action_height"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/rainshine_add_favorite"
+                android:scaleType="center"
+                android:visibility="invisible"
+                app:srcCompat="@drawable/ic_rainshine_star_outline"
+                app:tint="?attr/colorSurfaceInverse" />
+
+        </LinearLayout>
+
+    </ScrollView>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

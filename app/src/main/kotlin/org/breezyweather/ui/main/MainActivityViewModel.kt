@@ -186,6 +186,15 @@ class MainActivityViewModel @Inject constructor(
         postUpdate(validLocationList.value, arrayOf(location.formattedId))
     }
 
+    fun jumpToCurrentLocation(context: Context) {
+        val current = validLocationList.value.firstOrNull { it.isCurrentPosition }
+        if (current != null) {
+            setLocation(current.formattedId)
+        } else {
+            addCurrentLocation(context)
+        }
+    }
+
     fun addCurrentLocation(context: Context): Boolean {
         if (validLocationList.value.any { it.isCurrentPosition }) return false
         val location = Location(isCurrentPosition = true).applyPreferredForecastSource(context, sourceManager)

@@ -99,7 +99,7 @@ console.log('Native map source wiring checks passed (not device rendering)');
 const mainVm = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/main/MainActivityViewModel.kt','utf8');
 const management = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/main/fragments/ManagementFragment.kt','utf8');
 const refresh = fs.readFileSync('app/src/main/kotlin/org/breezyweather/sources/RefreshHelper.kt','utf8');
-const toolbar = fs.readFileSync('app/src/main/res/menu/activity_main.xml','utf8');
+const forecastLayout = fs.readFileSync('app/src/main/res/layout/fragment_home.xml','utf8');
 assert.match(management,/LaunchedEffect\(chosenResult\)[\s\S]*?viewModel\.previewSearchLocation\(location\)/);
 assert.match(mainVm,/fun previewSearchLocation\(location: Location\)[\s\S]*?openForecastPreview\(location\)/);
 assert.equal((mainActivity.match(/viewModel\.previewMapLocation\(this, latitude, longitude\)/g)||[]).length,2);
@@ -115,7 +115,9 @@ assert.equal(/addLocation\(|appendFavorite\(/.test(mapPreview),false,'Opening a 
 assert.match(mainVm,/fun requestPreviewWeather[\s\S]*?persist = false/);
 assert.match(refresh,/if \(persist\) \{\s*locationRepository\.insertParameters[\s\S]*?weatherRepository\.insert/);
 assert.match(mainVm,/fun toggleCurrentFavorite[\s\S]*?locationRepository\.appendFavorite/);
-assert.match(toolbar,/action_rainshine_favorite/);
+assert.match(forecastLayout,/forecast_actions[\s\S]*?action_current_forecast_location[\s\S]*?action_forecast_locations[\s\S]*?action_forecast_map[\s\S]*?action_rainshine_history[\s\S]*?action_rainshine_favorite/);
+assert.match(home,/binding\.actionCurrentForecastLocation\.setOnClickListener\s*\{\s*viewModel\.jumpToCurrentLocation/);
+assert.match(mainVm,/fun jumpToCurrentLocation[\s\S]*?it\.isCurrentPosition[\s\S]*?setLocation\(current\.formattedId\)[\s\S]*?addCurrentLocation\(context\)/);
 console.log('Search/favorite source wiring passed (not device interaction)');
 
 const panel = fs.readFileSync('app/src/main/kotlin/org/breezyweather/ui/map/WeatherLayerPanel.kt','utf8');
