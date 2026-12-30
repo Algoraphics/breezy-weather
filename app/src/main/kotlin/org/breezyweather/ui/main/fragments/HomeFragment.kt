@@ -347,7 +347,10 @@ class HomeFragment : MainModuleFragment() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 combine(viewModel.loading, viewModel.mapForecastOpening) { loading, opening ->
                     loading || opening
-                }.collect { setRefreshing(it) }
+                }.collect { refreshing ->
+                    updateForecastTitle()
+                    setRefreshing(refreshing)
+                }
             }
         }
 
@@ -540,13 +543,7 @@ class HomeFragment : MainModuleFragment() {
             WeatherView.WEATHER_KIND_NULL
         }
 
-        // Show "current position" icon:
-        // - On the left on mobile because it might not be visible on small displays otherwise
-        // - On the right on tablet because on the left it would be confused with the action icon
-        binding.toolbar.title =
-            (if (location?.isCurrentPosition == true && !requireContext().isTabletDevice) "⊙ " else "") +
-            (location?.let { it.forecastTitleWithRegion(it.getPlace(requireContext())) } ?: "") +
-            (if (location?.isCurrentPosition == true && requireContext().isTabletDevice) " ⊙" else "")
+        updateForecastTitle(location)
 
         weatherView.setWeather(backgroundWeatherKind, daylight, requireContext().isDarkMode)
         binding.refreshLayout.setColorSchemeColors(
@@ -559,6 +556,22 @@ class HomeFragment : MainModuleFragment() {
                     daylight
                 )[0]
         )
+    }
+
+    private fun updateForecastTitle(location: Location? = visibleForecast()) {
+        val loadingNewForecast = viewModel.loading.value && location != null && location.weather == null
+        if (viewModel.mapForecastOpening.value || loadingNewForecast) {
+            binding.toolbar.setTitle(R.string.rainshine_layer_loading)
+            return
+        }
+
+        // Show "current position" icon:
+        // - On the left on mobile because it might not be visible on small displays otherwise
+        // - On the right on tablet because on the left it would be confused with the action icon
+        binding.toolbar.title =
+            (if (location?.isCurrentPosition == true && !requireContext().isTabletDevice) "⊙ " else "") +
+            (location?.let { it.forecastTitleWithRegion(it.getPlace(requireContext())) } ?: "") +
+            (if (location?.isCurrentPosition == true && requireContext().isTabletDevice) " ⊙" else "")
     }
 
     private fun setRefreshing(isRefreshing: Boolean) {
