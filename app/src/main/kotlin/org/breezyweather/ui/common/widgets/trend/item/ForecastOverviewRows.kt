@@ -19,7 +19,11 @@ import org.breezyweather.common.extensions.getTypefaceFromTextAppearance
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-internal class ForecastOverviewRows(private val context: Context, compact: Boolean = false) {
+internal class ForecastOverviewRows(
+    private val context: Context,
+    compact: Boolean = false,
+    private val showGustPill: Boolean = true,
+) {
     private val paint = textPaint(context, compact)
     private val gustPaint = makeGustPaint(context, compact)
     private val gustHeight = measureGustHeight(context, compact)
@@ -101,8 +105,8 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         chance: String,
         speed: String,
         arrow: Drawable?,
-        gust: String?,
-        gustColor: Int,
+        gust: String? = null,
+        gustColor: Int = Color.TRANSPARENT,
         chancePercent: Float? = null,
     ) {
         enabled = true
@@ -162,10 +166,12 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
         if (!showWind) return 0f
         val metrics = paint.fontMetrics
         val lineHeight = metrics.bottom - metrics.top
-        gustTop = height - marginBottom - gustHeight
-        windBaseline = gustTop - gap - metrics.bottom
-        arrowTop = gustTop - gap - lineHeight - gap - arrowSize
-        return lineHeight + gap * 3 + arrowSize + gustHeight
+        val gustSpace = if (showGustPill) gustHeight + gap else 0f
+        val windBottom = height - marginBottom - gustSpace
+        gustTop = windBottom + gap
+        windBaseline = windBottom - metrics.bottom
+        arrowTop = windBottom - lineHeight - gap - arrowSize
+        return lineHeight + gap * 2 + arrowSize + gustSpace
     }
 
     fun draw(canvas: Canvas, width: Int, color: Int) {
@@ -187,7 +193,7 @@ internal class ForecastOverviewRows(private val context: Context, compact: Boole
             canvas.restoreToCount(save)
         }
         drawText(canvas, speed, width, windBaseline)
-        drawGust(canvas, width)
+        if (showGustPill) drawGust(canvas, width)
     }
 
     private fun drawRainBars(canvas: Canvas, width: Int, bars: HourlyRainBars) {

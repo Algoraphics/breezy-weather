@@ -26,21 +26,17 @@ import android.view.LayoutInflater
 import android.widget.RemoteViews
 import androidx.annotation.WorkerThread
 import androidx.appcompat.content.res.AppCompatResources
-import org.breezyweather.common.extensions.formatValue
 import org.breezyweather.domain.weather.model.drawableArrow
 import org.breezyweather.domain.weather.model.getColor
-import org.breezyweather.domain.weather.model.getGustsColor
 import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
 import breezyweather.domain.location.model.Location
-import breezyweather.domain.weather.model.Wind
 import org.breezyweather.domain.weather.model.averageWind
 import org.breezyweather.domain.weather.model.fullDayPrecipitation
 import org.breezyweather.domain.weather.model.hasCompletePrecipitation
 import org.breezyweather.domain.weather.model.fullDayWind
-import org.breezyweather.domain.weather.model.peakReportedGust
 import org.breezyweather.R
 import org.breezyweather.background.receiver.widget.WidgetTrendDailyProvider
 import org.breezyweather.common.extensions.formatMeasure
@@ -260,22 +256,28 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                 val speed = average?.wind?.speed?.formatMeasure(
                     context, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
                 )?.let { if (average?.isPartial == true) "~$it" else it } ?: "—"
-                val arrow = average?.wind?.drawableArrow?.let {
-                    AppCompatResources.getDrawable(context, it)?.mutate()?.apply {
-                        setTint(average?.wind?.takeIf { wind -> wind.speed != null }?.getColor(context)
-                            ?: ContextCompat.getColor(context, if (lightTheme) R.color.colorTextDark else R.color.colorTextLight))
+                val wind = average?.wind
+                val fallbackColor = ContextCompat.getColor(
+                    context, if (lightTheme) R.color.colorTextDark else R.color.colorTextLight
+                )
+                val windColor = wind?.let {
+                    when (it.speed?.inBeaufort) {
+                        null -> fallbackColor
+                        in 0..3 -> {
+                            if (lightTheme) Color.rgb(135, 135, 135)
+                            else ContextCompat.getColor(context, R.color.colorTextGrey2nd)
+                        }
+                        else -> it.getColor(context)
                     }
+                } ?: fallbackColor
+                val arrow = wind?.drawableArrow?.let {
+                    AppCompatResources.getDrawable(context, it)?.mutate()?.apply { setTint(windColor) }
                 }
-                val sustained = average?.wind?.speed ?: daily.fullDayWind?.speed
-                val gust = daily.peakReportedGust(weather.hourlyForecast, location.timeZone)
-                    ?.takeIf { sustained != null && it > sustained }
                 widgetItemView.setForecastOverview(
                     amount,
                     chance,
                     speed,
                     arrow,
-                    gust?.formatValue(context),
-                    gust?.let { Wind(gusts = it).getGustsColor(context) } ?: Color.TRANSPARENT,
                     chancePercent = p?.inPercent?.toFloat()
                 )
             }

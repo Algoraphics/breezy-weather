@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -78,6 +79,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
@@ -163,6 +166,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
 
     protected lateinit var viewModel: MainActivityViewModel
     private lateinit var inlineSearch: SearchViewModel
+    private var renameTarget by mutableStateOf<Location?>(null)
 
     private lateinit var layout: LinearLayoutManager
     private lateinit var adapter: LocationAdapter
@@ -576,6 +580,8 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
             }
         }
 
+        renameTarget?.let { favorite -> RenameFavoriteDialog(favorite) }
+
         if (BreezyWeather.instance.debugMode && dialogChooseDebugLocationOpenState.value) {
             DebugLocationScreen(
                 sourceManager = (requireActivity() as MainActivity).sourceManager,
@@ -615,6 +621,40 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         }
     }
 
+    @Composable
+    private fun RenameFavoriteDialog(location: Location) {
+        var name by remember(location.formattedId) { mutableStateOf(location.customName.orEmpty()) }
+        val focus = remember { FocusRequester() }
+        val context = LocalContext.current
+        val save = {
+            viewModel.renameFavorite(location.formattedId, name)
+            renameTarget = null
+        }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text(stringResource(R.string.rainshine_rename_favorite)) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    label = { Text(stringResource(R.string.location_custom_name)) },
+                    placeholder = { Text(location.copy(customName = null).getPlace(context)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { save() })
+                )
+                LaunchedEffect(Unit) { focus.requestFocus() }
+            },
+            confirmButton = {
+                TextButton(onClick = save) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text(stringResource(android.R.string.cancel)) }
+            }
+        )
+    }
+
     private fun initModel() {
         viewModel = ViewModelProvider(requireActivity())[MainActivityViewModel::class.java]
         inlineSearch = ViewModelProvider(requireActivity())[SearchViewModel::class.java]
@@ -633,7 +673,8 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                     if (this is PushedManagementFragment) {
                         (requireActivity() as MainActivity).setManagementFragmentVisibility(false)
                     }
-                }
+                },
+                mRenameListener = { location -> renameTarget = location }
             ) { holder ->
                 itemTouchHelper.startDrag(holder)
             }
@@ -758,7 +799,7 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Text(
-                location.getPlace(context, showCurrentPositionInPriority = true, preferNeighborhood = true),
+                location.getPlace(context, showCurrentPositionInPriority = true),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

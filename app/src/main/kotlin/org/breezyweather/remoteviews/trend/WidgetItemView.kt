@@ -18,7 +18,6 @@ package org.breezyweather.remoteviews.trend
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
@@ -50,7 +49,7 @@ class WidgetItemView @JvmOverloads constructor(
     private var mTitleText: String? = null
     private var mSubtitleText: String? = null
     private var mTopIconDrawable: Drawable? = null
-    private val overviewRows = ForecastOverviewRows(context, compact = true)
+    private val overviewRows = ForecastOverviewRows(context, compact = true, showGustPill = false)
     internal val rainPlot: RainPlot?
         get() = overviewRows.rainPlot
 
@@ -212,11 +211,9 @@ class WidgetItemView @JvmOverloads constructor(
         chance: String,
         speed: String,
         arrow: Drawable?,
-        gust: String? = null,
-        gustColor: Int = Color.TRANSPARENT,
         chancePercent: Float? = null,
     ) {
-        overviewRows.set(amount, chance, speed, arrow, gust, gustColor, chancePercent)
+        overviewRows.set(amount, chance, speed, arrow, chancePercent = chancePercent)
     }
 
     internal fun setHourlyRain(bars: HourlyRainBars) {

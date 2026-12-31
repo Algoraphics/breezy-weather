@@ -382,7 +382,7 @@ class RefreshHelper @Inject constructor(
 
         // STEP 5 - If there was any change, update in database
         if (persist && (needsSavingToDb || resolvedLocation != locationWithTimeZone)) {
-            locationRepository.update(resolvedLocation)
+            locationRepository.update(resolvedLocation.copy(customName = null))
         }
 
         return LocationResult(resolvedLocation, currentErrors)

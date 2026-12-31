@@ -16,24 +16,4 @@
 
 package org.breezyweather
 
-import breezyweather.domain.location.model.Location
-import io.kotest.matchers.shouldBe
-import org.breezyweather.domain.location.model.neighborhoodPlaceLabel
-import org.junit.jupiter.api.Test
-
-class LocationTest {
-    @Test
-    fun neighborhoodComesBeforeTheCityWhenAvailable() {
-        Location(city = "San Francisco", district = "Outer Sunset").neighborhoodPlaceLabel() shouldBe
-            "Outer Sunset, San Francisco"
-        Location(city = "San Francisco", admin4 = "Outer Sunset").neighborhoodPlaceLabel() shouldBe
-            "Outer Sunset, San Francisco"
-    }
-
-    @Test
-    fun ignoresDuplicateCityAndRegionalNames() {
-        Location(city = "San Francisco", district = "san francisco", admin4 = "California", admin1 = "California")
-            .neighborhoodPlaceLabel() shouldBe "San Francisco"
-        Location(city = "San Francisco").neighborhoodPlaceLabel() shouldBe "San Francisco"
-    }
-}
+class LocationTest

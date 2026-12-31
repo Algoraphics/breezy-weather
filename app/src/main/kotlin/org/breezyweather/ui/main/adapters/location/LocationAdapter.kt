@@ -36,6 +36,7 @@ class LocationAdapter(
     selectedId: String?,
     private val sourceManager: SourceManager,
     private val mClickListener: (String) -> Unit,
+    private val mRenameListener: (Location) -> Unit,
     private val mDragListener: (LocationHolder) -> Unit,
 ) : SyncListAdapter<LocationModel, LocationHolder>(
     ArrayList(),
@@ -59,6 +60,7 @@ class LocationAdapter(
         return LocationHolder(
             ItemLocationCardBinding.inflate(LayoutInflater.from(parent.context)),
             mClickListener,
+            mRenameListener,
             mDragListener
         )
     }

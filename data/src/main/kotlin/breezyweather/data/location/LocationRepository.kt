@@ -356,6 +356,21 @@ class LocationRepository(
         }
     }
 
+    suspend fun renameFavorite(formattedId: String, customName: String?): Boolean {
+        return try {
+            handler.await(inTransaction = true) {
+                val location = locationsQueries.getLocationById(formattedId, LocationMapper::mapLocation)
+                    .executeAsOneOrNull()
+                if (location == null || location.isCurrentPosition) return@await false
+                locationsQueries.renameFavorite(customName = customName, formattedId = formattedId)
+                true
+            }
+        } catch (e: Exception) {
+            Log.e("BreezyWeather", e.toString())
+            false
+        }
+    }
+
     suspend fun delete(formattedId: String) {
         handler.await {
             locationsQueries.deleteLocation(formattedId)

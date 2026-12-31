@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import org.breezyweather.BuildConfig
 import org.breezyweather.R
@@ -105,7 +106,15 @@ class MainActivityViewModel @Inject constructor(
     val validLocationList = _validLocationList.asStateFlow()
     private val recentlyViewed = RecentLocations(application)
     val recentLocations = combine(recentlyViewed.locations, validLocationList) { history, saved ->
-        if (saved.any { it.isCurrentPosition }) history else history.filterNot { it.isCurrentPosition }
+        val savedById = saved.associateBy { it.formattedId }
+        history.mapNotNull { recent ->
+            val favorite = savedById[recent.formattedId]
+            when {
+                recent.isCurrentPosition && favorite == null -> null
+                favorite != null -> recent.copy(customName = favorite.customName)
+                else -> recent
+            }
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _dialogChooseDebugLocationOpen = MutableStateFlow(false)
@@ -180,12 +189,20 @@ class MainActivityViewModel @Inject constructor(
     }
 
     // update inner data.
-    private fun updateInnerData(location: Location, oldLocation: Location? = null) {
+    private fun updateInnerData(
+        location: Location,
+        oldLocation: Location? = null,
+        keepCustomName: Boolean = false,
+    ) {
         val valid = validLocationList.value.toMutableList()
 
         for (i in valid.indices) {
             if (valid[i].formattedId == (oldLocation?.formattedId ?: location.formattedId)) {
-                valid[i] = location
+                valid[i] = if (keepCustomName && !valid[i].isCurrentPosition) {
+                    location.copy(customName = valid[i].customName)
+                } else {
+                    location
+                }
                 break
             }
         }
@@ -350,13 +367,15 @@ class MainActivityViewModel @Inject constructor(
     ) {
         if (previewLocation != null) {
             // A late saved-location request may finish after a search preview was opened.
-            if (validLocationList.value.any { it.formattedId == location.formattedId }) updateInnerData(location)
+            if (validLocationList.value.any { it.formattedId == location.formattedId }) {
+                updateInnerData(location, keepCustomName = true)
+            }
             updating = false
             return
         }
         snackbarError.postValue(errors)
 
-        updateInnerData(location)
+        updateInnerData(location, keepCustomName = true)
 
         _loading.value = false
         updating = false
@@ -494,7 +513,7 @@ class MainActivityViewModel @Inject constructor(
         // for currently focused location
         val saved = validLocationList.value.firstOrNull { it.formattedId == location.formattedId }
         if (previewLocation != null) {
-            saved?.let { updateInnerData(location, it) }
+            saved?.let { updateInnerData(location, it, keepCustomName = true) }
             return
         }
         val oldLocation = saved ?: currentLocation.value?.location
@@ -502,7 +521,7 @@ class MainActivityViewModel @Inject constructor(
         if (currentLocation.value?.location?.formattedId == (oldLocation?.formattedId ?: location.formattedId)) {
             cancelRequest()
         }
-        updateInnerData(location, oldLocation)
+        updateInnerData(location, oldLocation, keepCustomName = true)
     }
 
     // set location.
@@ -613,7 +632,7 @@ class MainActivityViewModel @Inject constructor(
                 locationWrites.withLock {
                     val match = findFavoriteMatch(location, validLocationList.value)
                     if (match is FavoriteMatch.Nearby) {
-                        nearbyName = match.location.getPlace(getApplication(), preferNeighborhood = true)
+                        nearbyName = match.location.getPlace(getApplication())
                         return@withLock
                     }
                     val existing = (match as? FavoriteMatch.Exact)?.location
@@ -944,6 +963,35 @@ class MainActivityViewModel @Inject constructor(
     fun updateLocation(newLocation: Location, oldLocation: Location?) {
         updateInnerData(newLocation, oldLocation)
         writeLocationList(locationList = validLocationList.value)
+    }
+
+    fun renameFavorite(formattedId: String, name: String) {
+        val customName = name.trim().takeIf { it.isNotEmpty() }
+        viewModelScope.launch {
+            locationWrites.withLock {
+                val favorite = validLocationList.value.firstOrNull {
+                    it.formattedId == formattedId && !it.isCurrentPosition
+                } ?: return@withLock
+                if (favorite.customName == customName) return@withLock
+                val saved = withContext(Dispatchers.IO) {
+                    locationRepository.renameFavorite(formattedId, customName)
+                }
+                if (!saved) {
+                    SnackbarHelper.showSnackbar(getApplication<Application>().getString(R.string.rainshine_rename_favorite_failed))
+                    return@withLock
+                }
+                _validLocationList.update { locations ->
+                    locations.map { if (it.formattedId == formattedId) it.copy(customName = customName) else it }
+                }
+                _currentLocation.update { current ->
+                    if (current?.location?.formattedId == formattedId) {
+                        DayNightLocation(current.location.copy(customName = customName), current.daylight)
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
     }
 
     fun locationExists(location: Location): Boolean {

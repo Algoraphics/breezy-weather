@@ -581,9 +581,7 @@ class HomeFragment : MainModuleFragment() {
         // - On the right on tablet because on the left it would be confused with the action icon
         binding.toolbar.title =
             (if (location?.isCurrentPosition == true && !requireContext().isTabletDevice) "⊙ " else "") +
-            (location?.let {
-                it.forecastTitleWithRegion(it.getPlace(requireContext(), preferNeighborhood = true))
-            } ?: "") +
+            (location?.let { it.forecastTitleWithRegion(it.getPlace(requireContext())) } ?: "") +
             (if (location?.isCurrentPosition == true && requireContext().isTabletDevice) " ⊙" else "")
     }
 

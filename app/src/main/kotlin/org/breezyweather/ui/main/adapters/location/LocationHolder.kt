@@ -24,6 +24,7 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.RecyclerView
+import breezyweather.domain.location.model.Location
 import org.breezyweather.R
 import org.breezyweather.common.extensions.DEFAULT_CARD_LIST_ITEM_ELEVATION_DP
 import org.breezyweather.common.extensions.getThemeColor
@@ -35,6 +36,7 @@ import kotlin.math.roundToInt
 class LocationHolder(
     private val mBinding: ItemLocationCardBinding,
     private val mClickListener: (String) -> Unit,
+    private val mRenameListener: (Location) -> Unit,
     private val mDragListener: (LocationHolder) -> Unit,
 ) : RecyclerView.ViewHolder(mBinding.root) {
     @SuppressLint("SetTextI18n", "ClickableViewAccessibility")
@@ -135,6 +137,11 @@ class LocationHolder(
         }
 
         mBinding.container.setOnClickListener { mClickListener(model.location.formattedId) }
+        mBinding.renameButton.apply {
+            visibility = if (model.currentPosition) View.GONE else View.VISIBLE
+            contentDescription = context.getString(R.string.rainshine_rename_favorite_named, model.title)
+            setOnClickListener { mRenameListener(model.location) }
+        }
         // TODO
         mBinding.sortButton.setOnTouchListener { _: View?, event: MotionEvent ->
             if (event.action == MotionEvent.ACTION_DOWN) {

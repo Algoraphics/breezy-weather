@@ -28,34 +28,22 @@ import org.breezyweather.domain.weather.model.getRiseProgress
 import org.breezyweather.sources.SourceManager
 import java.util.Locale
 
-fun Location.getPlace(
-    context: Context,
-    showCurrentPositionInPriority: Boolean = false,
-    preferNeighborhood: Boolean = false,
-): String {
+fun Location.getPlace(context: Context, showCurrentPositionInPriority: Boolean = false): String {
     if (showCurrentPositionInPriority && isCurrentPosition) {
         return context.getString(R.string.location_current)
     }
     if (!customName.isNullOrEmpty()) {
         return customName!!
     }
-    val label = if (preferNeighborhood) neighborhoodPlaceLabel() else cityAndDistrict
-    if (label.isNotEmpty()) return label
-    if (isCurrentPosition) {
+    if (cityAndDistrict.isNotEmpty()) {
+        return cityAndDistrict
+    }
+    if (cityAndDistrict.isEmpty() && isCurrentPosition) {
         return context.getString(R.string.location_current)
     }
     return "$latitude, $longitude"
 }
 
-internal fun Location.neighborhoodPlaceLabel(): String {
-    val broadAreas = listOf(city, admin3, admin2, admin1, country)
-    val neighborhood = listOfNotNull(district, admin4)
-        .map(String::trim)
-        .firstOrNull { name ->
-            name.isNotEmpty() && broadAreas.none { name.equals(it?.trim(), ignoreCase = true) }
-        }
-    return listOfNotNull(neighborhood, city.trim().takeIf { it.isNotEmpty() }).joinToString(", ")
-}
 
 internal val usStateNames = mapOf(
     "ALABAMA" to "AL", "ALASKA" to "AK", "ARIZONA" to "AZ", "ARKANSAS" to "AR",

@@ -139,6 +139,10 @@ SET city_id = coalesce(:cityId, city_id),
     background_day_night_type = coalesce(:backgroundDayNightType, background_day_night_type)
 WHERE formatted_id = coalesce(:formattedId, formatted_id);
 
+renameFavorite:
+UPDATE locations SET custom_name = :customName
+WHERE formatted_id = :formattedId AND current_position = 0;
+
 deleteLocation:
 DELETE FROM locations
 WHERE formatted_id = :formattedId;
