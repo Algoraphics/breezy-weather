@@ -51,7 +51,7 @@
     <dimen name="widget_grid_2">110dp</dimen>
     <dimen name="widget_grid_3">180dp</dimen>
     <dimen name="widget_grid_4">250dp</dimen>
-    <dimen name="widget_combined_trend_section_gap">8dp</dimen>
+    <dimen name="widget_combined_trend_section_gap">12dp</dimen>
 
     <dimen name="widget_current_weather_icon_size">@dimen/standard_weather_icon_size</dimen> <!-- 56dp. -->
     <dimen name="widget_standard_weather_icon_size">48dp</dimen>
