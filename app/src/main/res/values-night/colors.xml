@@ -53,4 +53,5 @@
     <!-- Material You -->
     <color name="sys_widget_background">#404659</color>
 
+    <color name="windLow">@color/windLowOnDark</color>
 </resources>

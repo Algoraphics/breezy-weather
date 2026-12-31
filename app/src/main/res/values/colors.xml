@@ -25,6 +25,10 @@
     <color name="colorLevel_5">#99004c</color>
     <color name="colorLevel_6">#7e0023</color>
 
+    <color name="windLowOnLight">#878787</color>
+    <color name="windLowOnDark">@color/colorTextGrey2nd</color>
+    <color name="windLow">@color/windLowOnLight</color>
+
     <color name="windStrength_bf0">#6271B7</color>
     <color name="windStrength_bf1">#39619F</color>
     <color name="windStrength_bf2">#4A94A9</color>

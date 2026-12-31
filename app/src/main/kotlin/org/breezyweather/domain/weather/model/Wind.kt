@@ -50,7 +50,7 @@ fun Wind.getGustsColor(context: Context): Int {
 
 internal fun getBeaufortColor(context: Context, bft: Int): Int {
     return when (bft) {
-        in 0..<4 -> ContextCompat.getColor(context, R.color.colorLevel_1)
+        in 0..<4 -> ContextCompat.getColor(context, R.color.windLow)
         in 4..<6 -> ContextCompat.getColor(context, R.color.colorLevel_2)
         in 6..<8 -> ContextCompat.getColor(context, R.color.colorLevel_3)
         in 8..<10 -> ContextCompat.getColor(context, R.color.colorLevel_4)
