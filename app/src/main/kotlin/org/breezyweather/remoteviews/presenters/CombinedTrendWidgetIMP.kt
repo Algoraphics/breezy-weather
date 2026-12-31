@@ -4,11 +4,13 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.RemoteViews
 import androidx.annotation.WorkerThread
+import androidx.core.graphics.ColorUtils
 import breezyweather.domain.location.model.Location
 import org.breezyweather.R
 import org.breezyweather.background.receiver.widget.WidgetTrendCombinedProvider
@@ -51,15 +53,22 @@ object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         val color = WidgetColor(context, style, "auto", location.isDaylight)
         val hourly = HourlyTrendWidgetIMP.createForecastRow(context, location, color, width) ?: return views
         val daily = DailyTrendWidgetIMP.createForecastRow(context, location, color, width) ?: return views
+        val dividerHeightPx = 2
+        val sectionGap = context.resources.getDimensionPixelSize(R.dimen.widget_combined_trend_section_gap)
+        val dividerSpacing = (sectionGap - dividerHeightPx).coerceAtLeast(0)
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(daily, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(
-                hourly,
-                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    topMargin = resources.getDimensionPixelSize(R.dimen.widget_combined_trend_section_gap)
+                View(context).apply {
+                    setBackgroundColor(ColorUtils.setAlphaComponent(color.textColor, 102))
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, dividerHeightPx).apply {
+                    topMargin = dividerSpacing / 2
+                    bottomMargin = dividerSpacing - topMargin
                 }
             )
+            addView(hourly, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         renderTrendWidget(views, content, width, color, cardAlpha)
         views.setOnClickPendingIntent(
