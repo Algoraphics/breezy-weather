@@ -1,8 +1,10 @@
 package org.breezyweather.remoteviews.presenters
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -13,9 +15,11 @@ import androidx.annotation.WorkerThread
 import androidx.core.graphics.ColorUtils
 import breezyweather.domain.location.model.Location
 import org.breezyweather.R
+import org.breezyweather.background.receiver.widget.CombinedWidgetRefreshReceiver
 import org.breezyweather.background.receiver.widget.WidgetTrendCombinedProvider
 import org.breezyweather.common.extensions.getTabletListAdaptiveWidth
 import org.breezyweather.common.utils.helpers.AsyncHelper
+import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.location.model.isDaylight
 import org.breezyweather.remoteviews.Widgets
 
@@ -31,12 +35,28 @@ object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
 
     @WorkerThread
     private fun updateOnWorker(context: Context, location: Location?) {
+        val manager = AppWidgetManager.getInstance(context)
+        val widgetIds = manager.getAppWidgetIds(ComponentName(context, WidgetTrendCombinedProvider::class.java))
+        if (widgetIds.isEmpty()) return
         val config = getWidgetConfig(context, context.getString(R.string.sp_widget_combined_trend_setting))
         val width = context.getTabletListAdaptiveWidth(context.resources.displayMetrics.widthPixels)
-        AppWidgetManager.getInstance(context).updateAppWidget(
-            ComponentName(context, WidgetTrendCombinedProvider::class.java),
-            getRemoteViews(context, location, width, config.cardStyle, config.cardAlpha)
-        )
+        val views = getRemoteViews(context, location, width, config.cardStyle, config.cardAlpha)
+        for (widgetId in widgetIds) {
+            if (location != null) {
+                val refreshIntent = Intent(context, CombinedWidgetRefreshReceiver::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                views.setOnClickPendingIntent(
+                    R.id.widget_combined_refresh,
+                    PendingIntent.getBroadcast(
+                        context,
+                        widgetId,
+                        refreshIntent,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                )
+            }
+            manager.updateAppWidget(widgetId, views)
+        }
     }
 
     @WorkerThread
@@ -47,10 +67,16 @@ object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         cardStyle: String?,
         cardAlpha: Int,
     ): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.widget_remote)
-        if (location?.weather == null) return views
+        val views = RemoteViews(context.packageName, R.layout.widget_trend_combined_remote)
+        if (location == null) return views
         val style = cardStyle?.takeUnless { it == "none" } ?: "auto"
         val color = WidgetColor(context, style, "auto", location.isDaylight)
+        views.setViewVisibility(R.id.widget_combined_header, View.VISIBLE)
+        views.setTextViewText(R.id.widget_combined_location, location.getPlace(context))
+        views.setTextColor(R.id.widget_combined_location, color.textColor)
+        views.setInt(R.id.widget_combined_refresh_icon, "setColorFilter", color.textColor)
+        views.setInt(R.id.widget_combined_spinning_icon, "setColorFilter", color.textColor)
+        if (location.weather == null) return views
         val hourly = HourlyTrendWidgetIMP.createForecastRow(context, location, color, width) ?: return views
         val daily = DailyTrendWidgetIMP.createForecastRow(context, location, color, width) ?: return views
         val dividerHeightPx = 2

@@ -5,7 +5,7 @@
     android:minResizeWidth="@dimen/widget_grid_3"
     android:minResizeHeight="@dimen/widget_grid_2"
     android:updatePeriodMillis="0"
-    android:initialLayout="@layout/widget_remote"
+    android:initialLayout="@layout/widget_trend_combined_remote"
     android:resizeMode="horizontal|vertical"
     android:configure="org.breezyweather.remoteviews.config.CombinedTrendWidgetConfigActivity"
     android:widgetCategory="home_screen|keyguard" />

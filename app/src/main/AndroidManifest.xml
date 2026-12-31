@@ -524,6 +524,10 @@
         </receiver>
 
         <receiver
+            android:name=".background.receiver.widget.CombinedWidgetRefreshReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".background.receiver.widget.WidgetTrendCombinedProvider"
             android:label="@string/rainshine_widget_combined_trend"
             android:exported="true">
