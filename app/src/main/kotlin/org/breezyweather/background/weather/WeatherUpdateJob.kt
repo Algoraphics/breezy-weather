@@ -499,6 +499,7 @@ class WeatherUpdateJob @AssistedInject constructor(
         fun startNow(
             context: Context,
             location: Location? = null,
+            confirmEnqueue: Boolean = false,
         ): Boolean {
             val wm = context.workManager
             if (wm.isRunning(TAG)) {
@@ -514,9 +515,12 @@ class WeatherUpdateJob @AssistedInject constructor(
                 .addTag(WORK_NAME_MANUAL)
                 .setInputData(inputData)
                 .build()
-            wm.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+            val operation = wm.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+            if (!confirmEnqueue) return true
 
-            return true
+            // KEEP can complete successfully while retaining an earlier pending request.
+            operation.result.get()
+            return wm.getWorkInfoById(request.id).get() != null
         }
 
         fun stop(context: Context) {

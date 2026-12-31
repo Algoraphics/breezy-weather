@@ -45,6 +45,7 @@ object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             if (location != null) {
                 val refreshIntent = Intent(context, CombinedWidgetRefreshReceiver::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    .putExtra(CombinedWidgetRefreshReceiver.EXTRA_LOCATION_ID, location.formattedId)
                 views.setOnClickPendingIntent(
                     R.id.widget_combined_refresh,
                     PendingIntent.getBroadcast(
