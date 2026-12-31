@@ -67,7 +67,7 @@ class TrendLinearLayout @JvmOverloads constructor(
         super.dispatchDraw(canvas)
         val firstHour = getChildAt(0) as? WidgetItemView ?: return
         val rainPlot = firstHour.rainPlot ?: return
-        rainGuides.draw(canvas, rainPlot, 0f, width.toFloat(), firstHour.top.toFloat(), guideTextColor)
+        rainGuides.draw(canvas, rainPlot, 0f, width.toFloat(), firstHour.top.toFloat(), guideTextColor, paint.color)
     }
 
     fun setColor(lightTheme: Boolean) {

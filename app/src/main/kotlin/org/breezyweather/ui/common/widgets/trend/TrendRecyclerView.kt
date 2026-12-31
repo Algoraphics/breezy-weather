@@ -48,6 +48,9 @@ class TrendRecyclerView @JvmOverloads constructor(
 
     @ColorInt
     private var mLineColor = 0
+
+    private val gridLineColor: Int
+        get() = (mLineColor and 0x00ffffff) or ((Color.alpha(mLineColor) * 0.45f).toInt() shl 24)
     private var mTextColor = 0
     private var mDrawingBoundaryTop: Int
     private var mDrawingBoundaryBottom: Int
@@ -93,7 +96,7 @@ class TrendRecyclerView @JvmOverloads constructor(
         val firstHour = getChildAt(0) as? HourlyTrendItemView ?: return
         val rainPlot = firstHour.rainPlot ?: return
         if (mKeyLineVisibility) {
-            rainGuides.draw(canvas, rainPlot, 0f, width.toFloat(), firstHour.top.toFloat(), mTextColor)
+            rainGuides.draw(canvas, rainPlot, 0f, width.toFloat(), firstHour.top.toFloat(), mTextColor, gridLineColor)
         }
     }
 
@@ -125,9 +128,7 @@ class TrendRecyclerView @JvmOverloads constructor(
             mPaint.apply {
                 style = Paint.Style.STROKE
                 strokeWidth = mLineWidth.toFloat()
-                color = if (gridOnly) {
-                    (mLineColor and 0x00ffffff) or ((Color.alpha(mLineColor) * 0.45f).toInt() shl 24)
-                } else mLineColor
+                color = if (gridOnly) gridLineColor else mLineColor
             }
             canvas.drawLine(0f, y.toFloat(), measuredWidth.toFloat(), y.toFloat(), mPaint)
             mPaint.apply {

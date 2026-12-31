@@ -23,11 +23,18 @@ internal class RainScaleGuides(private val context: Context, compact: Boolean = 
     private val heavy = Precipitation.PRECIPITATION_HOURLY_HEAVY
     private val label = heavy.millimeters.formatMeasureIntensity(context)
 
-    fun draw(canvas: Canvas, plot: RainPlot, x: Float, width: Float, offsetY: Float, textColor: Int) {
+    fun draw(
+        canvas: Canvas,
+        plot: RainPlot,
+        x: Float,
+        width: Float,
+        offsetY: Float,
+        textColor: Int,
+        lineColor: Int,
+    ) {
         val bottom = offsetY + plot.bottom
         val lowerY = bottom - plot.height * (light / plot.scale).toFloat()
         val upperY = bottom - plot.height * (heavy / plot.scale).toFloat()
-        val lineColor = ColorUtils.setAlphaComponent(textColor, 100)
         paint.color = lineColor
         canvas.drawLine(x, lowerY, x + width, lowerY, paint)
 
