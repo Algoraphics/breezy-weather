@@ -14,14 +14,20 @@ import org.breezyweather.unit.precipitation.Precipitation.Companion.millimeters
 
 internal data class RainPlot(val bottom: Float, val height: Float, val scale: Double)
 
-internal class RainScaleGuides(private val context: Context, compact: Boolean = false) {
+internal class RainScaleGuides(
+    private val context: Context,
+    private val compact: Boolean = false,
+) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeWidth = context.dpToPx(1f)
         textSize = context.dpToPx(if (compact) 8f else 9f) * context.fontScaleToApply
     }
-    private val light = Precipitation.PRECIPITATION_HOURLY_LIGHT
-    private val heavy = Precipitation.PRECIPITATION_HOURLY_HEAVY
-    private val label = heavy.millimeters.formatMeasureIntensity(context)
+    private val labeledRate = if (compact) {
+        Precipitation.PRECIPITATION_HOURLY_HEAVY / 2
+    } else {
+        Precipitation.PRECIPITATION_HOURLY_HEAVY
+    }
+    private val label = labeledRate.millimeters.formatMeasureIntensity(context)
 
     fun draw(
         canvas: Canvas,
@@ -33,10 +39,12 @@ internal class RainScaleGuides(private val context: Context, compact: Boolean = 
         lineColor: Int,
     ) {
         val bottom = offsetY + plot.bottom
-        val lowerY = bottom - plot.height * (light / plot.scale).toFloat()
-        val upperY = bottom - plot.height * (heavy / plot.scale).toFloat()
+        val labelY = bottom - plot.height * (labeledRate / plot.scale).toFloat()
         paint.color = lineColor
-        canvas.drawLine(x, lowerY, x + width, lowerY, paint)
+        if (!compact) {
+            val lowerY = bottom - plot.height * (Precipitation.PRECIPITATION_HOURLY_LIGHT / plot.scale).toFloat()
+            canvas.drawLine(x, lowerY, x + width, lowerY, paint)
+        }
 
         val labelBackground = if (ColorUtils.calculateLuminance(textColor) < 0.4) Color.WHITE else Color.BLACK
         val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
@@ -47,16 +55,16 @@ internal class RainScaleGuides(private val context: Context, compact: Boolean = 
         val labelWidth = minOf(measured, (width - padding * 2).coerceAtLeast(0f))
         val pillWidth = labelWidth + padding * 2
         val labelLeft = if (rtl) x + width - pillWidth else x
-        if (rtl) canvas.drawLine(x, upperY, labelLeft, upperY, paint)
-        else canvas.drawLine(labelLeft + pillWidth, upperY, x + width, upperY, paint)
+        if (rtl) canvas.drawLine(x, labelY, labelLeft, labelY, paint)
+        else canvas.drawLine(labelLeft + pillWidth, labelY, x + width, labelY, paint)
 
         paint.color = ColorUtils.setAlphaComponent(labelBackground, 224)
         canvas.drawRoundRect(
-            labelLeft, upperY - halfHeight, labelLeft + pillWidth, upperY + halfHeight, padding, padding, paint
+            labelLeft, labelY - halfHeight, labelLeft + pillWidth, labelY + halfHeight, padding, padding, paint
         )
         paint.color = textColor
         if (measured > labelWidth) paint.textScaleX = labelWidth / measured
-        canvas.drawText(label, labelLeft + padding, upperY - (metrics.ascent + metrics.descent) / 2f, paint)
+        canvas.drawText(label, labelLeft + padding, labelY - (metrics.ascent + metrics.descent) / 2f, paint)
         paint.textScaleX = 1f
     }
 }
