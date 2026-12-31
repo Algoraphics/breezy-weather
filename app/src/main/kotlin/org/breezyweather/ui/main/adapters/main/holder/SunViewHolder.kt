@@ -17,7 +17,6 @@
 package org.breezyweather.ui.main.adapters.main.holder
 
 import android.animation.AnimatorSet
-import android.animation.FloatEvaluator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.view.View
@@ -79,17 +78,8 @@ class SunViewHolder(parent: ViewGroup) : AstroViewHolder(parent, isSun = true) {
                 mAnimCurrentTime = animation.animatedValue as Long
                 mSunMoonView.setTime(mStartTime, mEndTime, mAnimCurrentTime)
             }
-            val totalRotationDay = 360.0 * 7 * (mCurrentTime - mStartTime) / (mEndTime - mStartTime)
-            val rotateDay = ValueAnimator.ofObject(
-                FloatEvaluator(),
-                0,
-                (totalRotationDay - totalRotationDay % 360).toInt()
-            )
-            rotateDay.addUpdateListener { animation: ValueAnimator ->
-                mSunMoonView.setIndicatorRotation((animation.animatedValue as Float))
-            }
             mAttachAnimatorSets[0] = AnimatorSet().apply {
-                playTogether(timeDay, rotateDay)
+                playTogether(timeDay)
                 interpolator = OvershootInterpolator(1f)
                 duration = getPathAnimatorDuration()
             }.also { it.start() }

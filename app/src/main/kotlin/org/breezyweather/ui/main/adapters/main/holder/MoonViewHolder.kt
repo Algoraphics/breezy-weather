@@ -104,17 +104,8 @@ class MoonViewHolder(parent: ViewGroup) : AstroViewHolder(parent, isSun = false)
                 mAnimCurrentTime = animation.animatedValue as Long
                 mSunMoonView.setTime(mStartTime, mEndTime, mAnimCurrentTime)
             }
-            val totalRotationNight = 360.0 * 4 * (mCurrentTime - mStartTime) / (mEndTime - mStartTime)
-            val rotateNight = ValueAnimator.ofObject(
-                FloatEvaluator(),
-                0,
-                (totalRotationNight - totalRotationNight % 360).toInt()
-            )
-            rotateNight.addUpdateListener { animation: ValueAnimator ->
-                mSunMoonView.setIndicatorRotation(-1 * animation.animatedValue as Float)
-            }
             mAttachAnimatorSets[0] = AnimatorSet().apply {
-                playTogether(timeNight, rotateNight)
+                playTogether(timeNight)
                 interpolator = OvershootInterpolator(1f)
                 duration = getPathAnimatorDuration()
             }.also { it.start() }

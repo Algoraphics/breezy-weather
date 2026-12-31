@@ -60,7 +60,6 @@ class SunMoonView @JvmOverloads constructor(
     private var mEffect: PathEffect? = null
     private val mRectF = RectF()
 
-    private var mIconRotation = 0f
     private var mIconAlpha = 0f
     private val mIconPositions = floatArrayOf(0f, 0f)
     private var mStartTime = 1L
@@ -122,11 +121,6 @@ class SunMoonView @JvmOverloads constructor(
     ) {
         mLineColors = intArrayOf(lineColor, backgroundLineColor)
         ensureShader(rootColor, lineColor, lightTheme)
-        postInvalidateOnAnimation()
-    }
-
-    fun setIndicatorRotation(rotation: Float) {
-        mIconRotation = rotation
         postInvalidateOnAnimation()
     }
 
@@ -268,7 +262,6 @@ class SunMoonView @JvmOverloads constructor(
             return
         }
         canvas.withTranslation(mIconPositions[0], mIconPositions[1]) {
-            canvas.rotate(mIconRotation, iconSize / 2f, iconSize / 2f)
             mIconDrawable!!.draw(canvas)
         }
     }

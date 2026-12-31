@@ -139,11 +139,9 @@ abstract class AstroViewHolder(parent: ViewGroup, val isSun: Boolean) : Abstract
         }
         if (itemAnimationEnabled) {
             mSunMoonView.setTime(mStartTime, mEndTime, mStartTime)
-            mSunMoonView.setIndicatorRotation(0f)
             descriptionIconView.setSurfaceAngle(0f)
         } else {
             mSunMoonView.post { mSunMoonView.setTime(mStartTime, mEndTime, mCurrentTime) }
-            mSunMoonView.setIndicatorRotation(0f)
             descriptionIconView.setSurfaceAngle(mPhaseAngle.toFloat())
         }
 
