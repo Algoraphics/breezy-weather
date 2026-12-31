@@ -54,7 +54,12 @@ object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(daily, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(hourly, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(
+                hourly,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = resources.getDimensionPixelSize(R.dimen.widget_combined_trend_section_gap)
+                }
+            )
         }
         renderTrendWidget(views, content, width, color, cardAlpha)
         views.setOnClickPendingIntent(
