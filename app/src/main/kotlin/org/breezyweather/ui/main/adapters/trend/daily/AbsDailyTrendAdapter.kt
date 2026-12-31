@@ -50,7 +50,6 @@ abstract class AbsDailyTrendAdapter(
             location: Location,
             talkBackBuilder: StringBuilder,
             position: Int,
-            useForecastLabelColors: Boolean = false,
         ) {
             val context = itemView.context
             val weather = location.weather
@@ -77,7 +76,7 @@ abstract class AbsDailyTrendAdapter(
             talkBackBuilder.append(context.getString(org.breezyweather.unit.R.string.locale_separator))
                 .append(daily.date.getFormattedFullDayAndMonth(location, context))
             dailyItem.setDateText(daily.date.getFormattedShortDayAndMonth(location, context))
-            val useAccentColorForDate = useForecastLabelColors || daily.isToday(location) || daily.date > Date()
+            val useAccentColorForDate = daily.isToday(location) || daily.date > Date()
             dailyItem.setTextColor(
                 activity.getThemeColor(if (useAccentColorForDate) R.attr.colorTitleText else R.attr.colorBodyText),
                 activity.getThemeColor(if (useAccentColorForDate) R.attr.colorBodyText else R.attr.colorCaptionText)

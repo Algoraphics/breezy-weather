@@ -87,11 +87,18 @@ class DailyTemperatureAdapter(
         @SuppressLint("SetTextI18n, InflateParams")
         fun onBindView(activity: BreezyActivity, location: Location, position: Int) {
             val talkBackBuilder = StringBuilder(activity.getString(R.string.tag_temperature))
-            super.onBindView(activity, location, talkBackBuilder, position, useForecastLabelColors = dimPast)
+            super.onBindView(activity, location, talkBackBuilder, position)
             val daily = location.weather!!.dailyForecast[position]
             val date = daily.date.toInstant().atZone(location.timeZone.toZoneId()).toLocalDate()
             val historical = date < LocalDate.now(location.timeZone.toZoneId())
-            dailyItem.alpha = if (dimPast && historical) 0.6f else 1f
+            val dimColumn = dimPast && historical
+            if (dimColumn) {
+                dailyItem.setTextColor(
+                    activity.getThemeColor(R.attr.colorTitleText),
+                    activity.getThemeColor(R.attr.colorBodyText)
+                )
+            }
+            dailyItem.alpha = if (dimColumn) 0.6f else 1f
             daily.day?.let { day ->
                 talkBackBuilder.append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
                     .append(activity.getString(R.string.daytime))
