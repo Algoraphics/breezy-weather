@@ -33,10 +33,7 @@ import org.breezyweather.ui.common.widgets.trend.TrendLayoutManager
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import org.breezyweather.ui.common.widgets.trend.item.ForecastOverviewRows
 import org.breezyweather.ui.main.adapters.main.holder.historyDate
-import org.breezyweather.ui.main.adapters.main.holder.historyPointKey
 import org.breezyweather.ui.main.adapters.main.holder.historyToday
-import org.breezyweather.ui.main.adapters.main.holder.mergeHistoryDaily
-import org.breezyweather.ui.main.adapters.main.holder.mergeHistoryHours
 import org.breezyweather.ui.main.adapters.trend.DailyTrendAdapter
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -64,9 +61,10 @@ class RainshineHistoryActivity : BreezyActivity() {
         @Suppress("DEPRECATION")
         val point = intent.getParcelableExtra<Location>("point")
         if (point == null) { finish(); return }
-        location = activeSnapshot?.takeIf { historyPointKey(it) == historyPointKey(point) } ?: point
-        val today = historyToday(location)
-        selectedDate = savedInstanceState?.getString("selectedDate")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today.minusDays(1)
+        location = point
+        selectedDate = savedInstanceState?.getString("selectedDate")
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: historyToday(location).minusDays(1)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(context.getThemeColor(com.google.android.material.R.attr.colorSurface))
@@ -147,15 +145,20 @@ class RainshineHistoryActivity : BreezyActivity() {
             selectedDate = LocalDate.of(year, month + 1, day)
             loadDate()
         }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth)
-        val today = historyToday(location)
+        val yesterday = historyToday(location).minusDays(1)
         dialog.datePicker.minDate = Calendar.getInstance().apply { clear(); set(1940, Calendar.JANUARY, 1) }.timeInMillis
-        dialog.datePicker.maxDate = Calendar.getInstance().apply { clear(); set(today.year, today.monthValue - 1, today.dayOfMonth, 23, 59) }.timeInMillis
+        dialog.datePicker.maxDate = Calendar.getInstance().apply {
+            clear()
+            set(yesterday.year, yesterday.monthValue - 1, yesterday.dayOfMonth, 23, 59)
+        }.timeInMillis
         dialog.show()
     }
 
     private fun loadDate() {
         rangeJob?.cancel()
-        val date = selectedDate
+        val yesterday = historyToday(location).minusDays(1)
+        val date = selectedDate.coerceIn(LocalDate.of(1940, 1, 1), yesterday)
+        selectedDate = date
         dateButton.text = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
         sourceAttribution = null
         dateStatus.visibility = View.VISIBLE
@@ -164,18 +167,18 @@ class RainshineHistoryActivity : BreezyActivity() {
         rangeJob = lifecycleScope.launch {
             try {
                 val start = date.minusDays(14).coerceAtLeast(LocalDate.of(1940, 1, 1))
-                val end = date.plusDays(14)
-                val range = RainshineHistoryRepository.loadRange(applicationContext, location, start, end.coerceAtMost(historyToday(location)))
+                val end = date.plusDays(14).coerceAtMost(yesterday)
+                val range = RainshineHistoryRepository.loadRange(applicationContext, location, start, end)
                 if (selectedDate != date) return@launch
                 sourceAttribution = range.attribution
-                val original = location.weather ?: Weather()
-                val daily = mergeHistoryDaily(location, range, start, end)
-                val hourly = mergeHistoryHours(location, range, nextOnly = false)
+                val daily = range.daily
                 if (daily.isEmpty()) {
                     dateStatus.text = "No historical weather available for this date."
                     return@launch
                 }
-                val display = location.copy(weather = original.copy(dailyForecast = daily, hourlyForecast = hourly))
+                val display = location.copy(
+                    weather = Weather(dailyForecast = daily, hourlyForecast = range.hourly)
+                )
                 dateTrend.adapter = DailyTrendAdapter(this@RainshineHistoryActivity, dateTrend, combinedOverview = true).apply {
                     bindData(display)
                 }
@@ -186,12 +189,8 @@ class RainshineHistoryActivity : BreezyActivity() {
                         (dateTrend.layoutManager as TrendLayoutManager).scrollToPositionWithOffset(index, offset)
                     }
                 }
-                val details = listOfNotNull(
-                    "Some dates unavailable".takeIf { range.hasGaps },
-                    "Today onward: live forecast (where available)".takeIf { end >= historyToday(location) }
-                ).joinToString(" · ")
-                dateStatus.text = details
-                dateStatus.visibility = if (details.isBlank()) View.GONE else View.VISIBLE
+                dateStatus.text = if (range.hasGaps) "Some dates unavailable" else ""
+                dateStatus.visibility = if (range.hasGaps) View.VISIBLE else View.GONE
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -206,11 +205,7 @@ class RainshineHistoryActivity : BreezyActivity() {
     }
 
     companion object {
-        // The location parcel intentionally excludes weather. Keep a single in-process
-        // snapshot for adjacent live-forecast days without sending it through Binder.
-        private var activeSnapshot: Location? = null
         fun open(activity: BreezyActivity, location: Location) {
-            activeSnapshot = location
             activity.startActivity(Intent(activity, RainshineHistoryActivity::class.java).putExtra("point", location.copy(weather = null)))
         }
     }
