@@ -65,6 +65,7 @@ class DailyTemperatureAdapter(
     private val temperatureUnit: TemperatureUnit,
     private val showPrecipitationProbability: Boolean = true,
     private val combinedOverview: Boolean = false,
+    private val dimPast: Boolean = false,
 ) : AbsDailyTrendAdapter(activity, location) {
     private val mResourceProvider: ResourceProvider = provider
     private val mDaytimeTemperatures: Array<Float?>
@@ -86,8 +87,11 @@ class DailyTemperatureAdapter(
         @SuppressLint("SetTextI18n, InflateParams")
         fun onBindView(activity: BreezyActivity, location: Location, position: Int) {
             val talkBackBuilder = StringBuilder(activity.getString(R.string.tag_temperature))
-            super.onBindView(activity, location, talkBackBuilder, position)
+            super.onBindView(activity, location, talkBackBuilder, position, useForecastLabelColors = dimPast)
             val daily = location.weather!!.dailyForecast[position]
+            val date = daily.date.toInstant().atZone(location.timeZone.toZoneId()).toLocalDate()
+            val historical = date < LocalDate.now(location.timeZone.toZoneId())
+            dailyItem.alpha = if (dimPast && historical) 0.6f else 1f
             daily.day?.let { day ->
                 talkBackBuilder.append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
                     .append(activity.getString(R.string.daytime))
@@ -191,8 +195,6 @@ class DailyTemperatureAdapter(
                 val amount = total?.formatMeasure(
                     activity, valueWidth = UnitWidth.NARROW, unitWidth = UnitWidth.NARROW
                 )?.let { if (daily.hasCompletePrecipitation) it else "$it+" } ?: "—"
-                val date = daily.date.toInstant().atZone(location.timeZone.toZoneId()).toLocalDate()
-                val historical = date < LocalDate.now(location.timeZone.toZoneId())
                 val chance = if (historical) {
                     activity.getString(R.string.rainshine_past)
                 } else p?.formatPercent(activity, UnitWidth.NARROW) ?: "—"

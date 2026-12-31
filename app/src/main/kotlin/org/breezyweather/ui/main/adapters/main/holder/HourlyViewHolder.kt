@@ -104,10 +104,11 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         }
 
         nowButton.setOnClickListener {
-            restoreForecastTrendAnchor(trendRecyclerView, null, displayDates, nowPosition())
+            smoothScrollToForecastNow(trendRecyclerView, displayDates, nowPosition())
         }
 
         fun render(history: RainshineHistoryRange?, previous: ForecastTrendAnchor?) {
+            val returningToNow = trendRecyclerView.layoutManager?.isSmoothScrolling == true
             val hours = if (history == null) {
                 weather.nextHourlyForecast
             } else {
@@ -118,7 +119,7 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
                 bindData(location, hours)
             }
             nowButton.isEnabled = displayDates.isNotEmpty()
-            restoreForecastTrendAnchor(trendRecyclerView, previous, displayDates, nowPosition())
+            restoreForecastTrendAnchor(trendRecyclerView, previous.takeUnless { returningToNow }, displayDates, nowPosition())
         }
         trendRecyclerView.setLineColor(context.getThemeColor(com.google.android.material.R.attr.colorOutline))
         trendRecyclerView.setTextColor(ContextCompat.getColor(context,

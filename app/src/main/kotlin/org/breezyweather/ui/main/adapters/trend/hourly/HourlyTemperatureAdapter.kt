@@ -91,10 +91,9 @@ class HourlyTemperatureAdapter(
             val historical = combinedOverview && hourly.date.time < System.currentTimeMillis() - 3600000L
             super.onBindView(activity, location, talkBackBuilder, position, hourly, position == 0)
             if (combinedOverview) {
-                hourlyItem.setTextColor(
-                    activity.getThemeColor(if (historical) R.attr.colorBodyText else R.attr.colorTitleText)
-                )
+                hourlyItem.setTextColor(activity.getThemeColor(R.attr.colorTitleText))
             }
+            hourlyItem.alpha = if (historical) 0.6f else 1f
             hourly.temperature?.temperature?.let {
                 talkBackBuilder.append(activity.getString(org.breezyweather.unit.R.string.locale_separator))
                     .append(it.formatMeasure(activity, temperatureUnit, unitWidth = UnitWidth.LONG))

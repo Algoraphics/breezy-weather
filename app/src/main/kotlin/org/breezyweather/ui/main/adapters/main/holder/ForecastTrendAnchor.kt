@@ -3,8 +3,11 @@
  */
 package org.breezyweather.ui.main.adapters.main.holder
 
+import android.animation.ValueAnimator
 import android.graphics.Rect
+import android.os.Build
 import android.view.View
+import androidx.recyclerview.widget.LinearSmoothScroller
 import org.breezyweather.ui.common.widgets.trend.TrendLayoutManager
 import org.breezyweather.ui.common.widgets.trend.TrendRecyclerView
 import java.util.Date
@@ -42,6 +45,23 @@ internal fun restoreForecastTrendAnchor(
     // When the previous hour/day has expired, keep the nearest surviving one.
     val index = nearestForecastDateIndex(dates, anchor.timestamp) ?: return
     layout.scrollToPositionWithOffset(index, anchor.offset)
+}
+
+internal fun smoothScrollToForecastNow(view: TrendRecyclerView, dates: List<Date>, position: Int) {
+    val layout = view.layoutManager as? TrendLayoutManager ?: return
+    if (dates.isEmpty()) return
+    view.stopScroll()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled()) {
+        restoreForecastTrendAnchor(view, null, dates, position)
+        return
+    }
+
+    val rtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL
+    layout.startSmoothScroll(object : LinearSmoothScroller(view.context) {
+        override fun getHorizontalSnapPreference(): Int = if (rtl) SNAP_TO_END else SNAP_TO_START
+    }.apply {
+        targetPosition = position.coerceIn(dates.indices)
+    })
 }
 
 internal fun nearestForecastDateIndex(dates: List<Date>, timestamp: Long): Int? =
