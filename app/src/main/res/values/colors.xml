@@ -139,4 +139,6 @@
     <!-- Material You -->
     <color name="sys_widget_background">#DCE2F9</color>
 
+    <color name="daily_temperature_high">#BE7644</color>
+    <color name="daily_temperature_low">#517FB5</color>
 </resources>

@@ -32,8 +32,14 @@ internal class ForecastOverviewRows(
     private val arrowSize = context.dpToPx(if (compact) 13f else 16f).toInt()
     private var enabled = false
     private var rainBars: HourlyRainBars? = null
+    val hasRainBars: Boolean
+        get() = rainBars != null
+    private val rowMetrics = paint.fontMetrics
+    private val rowHeight = rowMetrics.bottom - rowMetrics.top
+    private val rainHeight = rowHeight * 2
     private var rainBottom = 0f
-    private var rainHeight = 0f
+    val precipitationHeight: Float
+        get() = if (enabled) rainHeight + 2 * gap else 0f
     var rainPlot: RainPlot? = null
         private set
     private var showWind = false
@@ -152,11 +158,8 @@ internal class ForecastOverviewRows(
 
     fun measureTop(startY: Float): Float {
         if (!enabled) return startY
-        val metrics = paint.fontMetrics
-        val height = metrics.bottom - metrics.top
-        amountBaseline = startY - metrics.top
-        chanceBaseline = amountBaseline + height + gap
-        rainHeight = height * 2
+        amountBaseline = startY - rowMetrics.top
+        chanceBaseline = amountBaseline + rowHeight + gap
         rainBottom = startY + rainHeight + gap
         rainPlot = rainBars?.let { RainPlot(rainBottom, rainHeight, it.scale) }
         return rainBottom + gap

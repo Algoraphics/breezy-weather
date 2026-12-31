@@ -24,6 +24,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.Size
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import breezyweather.domain.location.model.Location
 import breezyweather.domain.weather.model.Wind
 import org.breezyweather.R
@@ -48,7 +49,6 @@ import org.breezyweather.ui.main.adapters.trend.forecastTemperatureGrid
 import org.breezyweather.ui.theme.ThemeManager
 import org.breezyweather.ui.theme.resource.ResourceHelper
 import org.breezyweather.ui.theme.resource.providers.ResourceProvider
-import org.breezyweather.ui.theme.weatherView.WeatherViewController
 import org.breezyweather.unit.formatting.UnitWidth
 import org.breezyweather.unit.temperature.TemperatureUnit
 import java.util.Date
@@ -164,23 +164,17 @@ class DailyTemperatureAdapter(
                 100f,
                 0f
             )
-            val themeColors = ThemeManager
-                .getInstance(itemView.context)
-                .weatherThemeDelegate
-                .getThemeColors(
-                    itemView.context,
-                    WeatherViewController.getWeatherKind(location),
-                    WeatherViewController.isDaylight(location)
-                )
+            val highColor = ContextCompat.getColor(activity, R.color.daily_temperature_high)
+            val lowColor = ContextCompat.getColor(activity, R.color.daily_temperature_low)
             val lightTheme = ThemeManager.isLightTheme(itemView.context, location)
             mPolylineAndHistogramView.setLineColors(
-                themeColors[1],
-                themeColors[2],
+                highColor,
+                lowColor,
                 activity.getThemeColor(com.google.android.material.R.attr.colorOutline)
             )
             mPolylineAndHistogramView.setShadowColors(
-                themeColors[1],
-                themeColors[2],
+                highColor,
+                lowColor,
                 lightTheme
             )
             mPolylineAndHistogramView.setTextColors(

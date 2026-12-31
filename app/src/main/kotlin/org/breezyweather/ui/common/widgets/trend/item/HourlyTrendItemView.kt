@@ -108,10 +108,10 @@ class HourlyTrendItemView @JvmOverloads constructor(
             y += iconMargin
         }
 
-        y = overviewRows.measureTop(y)
         // margin bottom.
         val marginBottom = overviewRows.bottomMargin(context.dpToPx(TrendRecyclerView.ITEM_MARGIN_BOTTOM_DIP.toFloat()))
         val overviewBottom = overviewRows.measureBottom(height, marginBottom)
+        val rainHeight = overviewRows.precipitationHeight
 
         // chartItem item view.
         mChartItem?.measure(
@@ -120,12 +120,13 @@ class HourlyTrendItemView @JvmOverloads constructor(
                 MeasureSpec.EXACTLY
             ),
             MeasureSpec.makeMeasureSpec(
-                (height - marginBottom - y - overviewBottom).toInt().coerceAtLeast(0),
+                (height - marginBottom - y - overviewBottom - rainHeight).toInt().coerceAtLeast(0),
                 MeasureSpec.EXACTLY
             )
         )
 
         mTrendViewTop = y
+        overviewRows.measureTop(mTrendViewTop + mChartItem!!.measuredHeight)
         chartTop = (mTrendViewTop + mChartItem!!.marginTop).toInt()
         chartBottom = (mTrendViewTop + mChartItem!!.measuredHeight - mChartItem!!.marginBottom).toInt()
         setMeasuredDimension(width, height)

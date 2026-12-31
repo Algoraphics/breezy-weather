@@ -112,7 +112,8 @@ class WidgetItemView @JvmOverloads constructor(
         mTopIconLeft = (mWidth - iconSize) / 2f
         mTopIconTop = height
         height += iconSize + iconMargin
-        height = overviewRows.measureTop(height)
+        val rainBelowTemperature = overviewRows.hasRainBars
+        if (!rainBelowTemperature) height = overviewRows.measureTop(height)
 
         // Match the daily and hourly plotted temperature heights.
         mTrendViewTop = height
@@ -122,6 +123,7 @@ class WidgetItemView @JvmOverloads constructor(
             MeasureSpec.makeMeasureSpec(trendViewHeight, MeasureSpec.EXACTLY)
         )
         height += trendItemView.measuredHeight
+        if (rainBelowTemperature) height = overviewRows.measureTop(height)
         height += overviewRows.measureBottom(0, 0f)
         overviewRows.measureBottom(height.toInt(), 0f)
         setMeasuredDimension(mWidth.toInt(), height.toInt())
