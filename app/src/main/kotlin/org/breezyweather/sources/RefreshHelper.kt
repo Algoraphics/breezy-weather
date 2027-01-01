@@ -296,6 +296,8 @@ class RefreshHelper @Inject constructor(
                         it
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 currentErrors.add(
                     RefreshError(
@@ -326,6 +328,8 @@ class RefreshHelper @Inject constructor(
                         ).also {
                             needsSavingToDb = true
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Throwable) {
                         /*
                          * Returns the original location
@@ -1067,6 +1071,8 @@ class RefreshHelper @Inject constructor(
                 weatherRepository.insert(location, weather)
             }
             return WeatherResult(weather, errors, locationParameters.toMap())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             e.printStackTrace()
             return WeatherResult(

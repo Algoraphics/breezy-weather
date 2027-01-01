@@ -295,7 +295,7 @@ class HomeFragment : MainModuleFragment() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(viewModel.currentLocation, viewModel.mapForecastOpening) { current, opening ->
+                combine(viewModel.currentLocation, viewModel.forecastOpening) { current, opening ->
                     current?.location.takeUnless { opening }
                 }.collect { location ->
                     val showEmpty = location != null && location.weather == null && !viewModel.loading.value
@@ -312,7 +312,7 @@ class HomeFragment : MainModuleFragment() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 combine(
                     viewModel.currentLocation, viewModel.validLocationList,
-                    viewModel.favoriteUpdating, viewModel.mapForecastOpening
+                    viewModel.favoriteUpdating, viewModel.forecastOpening
                 ) { current, saved, busy, opening ->
                     Triple(current?.location.takeUnless { opening }, saved, busy)
                 }.collect { (location, saved, busy) ->
@@ -348,7 +348,7 @@ class HomeFragment : MainModuleFragment() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(viewModel.loading, viewModel.mapForecastOpening) { loading, opening ->
+                combine(viewModel.loading, viewModel.forecastOpening) { loading, opening ->
                     loading || opening
                 }.collect { refreshing ->
                     updateForecastTitle()
@@ -437,7 +437,7 @@ class HomeFragment : MainModuleFragment() {
 
     // control.
     private fun visibleForecast(): Location? =
-        viewModel.currentLocation.value?.location.takeUnless { viewModel.mapForecastOpening.value }
+        viewModel.currentLocation.value?.location.takeUnless { viewModel.forecastOpening.value }
 
     fun updateViews(location: Location? = visibleForecast()) {
         ensureResourceProvider()
@@ -571,7 +571,7 @@ class HomeFragment : MainModuleFragment() {
 
     private fun updateForecastTitle(location: Location? = visibleForecast()) {
         val loadingNewForecast = viewModel.loading.value && location != null && location.weather == null
-        if (viewModel.mapForecastOpening.value || loadingNewForecast) {
+        if (viewModel.forecastOpening.value || loadingNewForecast) {
             binding.toolbar.setTitle(R.string.rainshine_layer_loading)
             return
         }

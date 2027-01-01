@@ -128,7 +128,10 @@ class MainActivityViewModel @Inject constructor(
     private val _locationListLoading = MutableStateFlow(false)
     val locationListLoading = _locationListLoading.asStateFlow()
     private val _mapForecastOpening = MutableStateFlow(false)
-    val mapForecastOpening = _mapForecastOpening.asStateFlow()
+    private val relocating = MutableStateFlow(false)
+    val forecastOpening = combine(_mapForecastOpening, relocating) { mapOpening, moving ->
+        mapOpening || moving
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _loading = MutableStateFlow(false)
     val loading = _loading.asStateFlow()
@@ -148,6 +151,7 @@ class MainActivityViewModel @Inject constructor(
     private val _initCompleted = MutableStateFlow(false)
     val initCompleted = _initCompleted.asStateFlow()
     private var updating = false
+    private var forecastRequest: Job? = null
     // A search result is an in-memory forecast until the user stars it.
     @Volatile private var previewLocation: Location? = null
     private val previewGeneration = AtomicLong(0)
@@ -377,6 +381,7 @@ class MainActivityViewModel @Inject constructor(
 
         updateInnerData(location, keepCustomName = true)
 
+        relocating.value = false
         _loading.value = false
         updating = false
     }
@@ -482,11 +487,12 @@ class MainActivityViewModel @Inject constructor(
             .weatherManualUpdateLastTimestamp = Date().time
         SettingsManager.getInstance(getApplication())
             .weatherManualUpdateLastLocationId = locationToCheck.formattedId
-        viewModelScope.launchIO {
+        forecastRequest = viewModelScope.launchIO {
             getWeather(
                 getApplication(),
                 locationToCheck,
-                this@MainActivityViewModel
+                this@MainActivityViewModel,
+                onRelocating = { relocating.value = true }
             )
         }
     }
@@ -505,6 +511,9 @@ class MainActivityViewModel @Inject constructor(
     }
 
     fun cancelRequest() {
+        forecastRequest?.cancel()
+        forecastRequest = null
+        relocating.value = false
         updating = false
         _loading.value = false
     }
@@ -527,6 +536,9 @@ class MainActivityViewModel @Inject constructor(
             return
         }
         val oldLocation = saved ?: currentLocation.value?.location
+        if (location.isCurrentPosition && updating && currentLocation.value?.location?.isCurrentPosition == true) {
+            return
+        }
 
         if (currentLocation.value?.location?.formattedId == (oldLocation?.formattedId ?: location.formattedId)) {
             cancelRequest()
@@ -1103,7 +1115,14 @@ class MainActivityViewModel @Inject constructor(
         location: Location,
         callback: WeatherRequestCallback,
         persist: Boolean = true,
+        onRelocating: () -> Unit = {},
     ) {
+        fun hasMoved(latitude: Double, longitude: Double): Boolean = SphericalUtil.computeDistanceBetween(
+            LatLng(location.latitude, location.longitude),
+            LatLng(latitude, longitude)
+        ) > RefreshHelper.CACHING_DISTANCE_LIMIT
+
+        var requestedLocation = location
         try {
             val locationPositionErrors = if (location.isCurrentPosition) {
                 refreshHelper.updateCurrentCoordinates(context, false)
@@ -1111,28 +1130,34 @@ class MainActivityViewModel @Inject constructor(
                 emptyList()
             }
 
+            if (location.isCurrentPosition && locationPositionErrors.isEmpty() && currentLocationStore.isUsable &&
+                hasMoved(currentLocationStore.lastKnownLatitude.toDouble(), currentLocationStore.lastKnownLongitude.toDouble())
+            ) {
+                onRelocating()
+            }
+
             val locationResult = refreshHelper.getLocation(context, location, persist = persist)
-            if (locationResult.location.isUsable && !locationResult.location.needsGeocodeRefresh) {
-                val ignoreCaching = SphericalUtil.computeDistanceBetween(
-                    LatLng(locationResult.location.latitude, locationResult.location.longitude),
-                    LatLng(location.latitude, location.longitude)
-                ) > RefreshHelper.CACHING_DISTANCE_LIMIT
+            requestedLocation = locationResult.location
+            val ignoreCaching = hasMoved(requestedLocation.latitude, requestedLocation.longitude)
+            if (ignoreCaching) requestedLocation = requestedLocation.copy(weather = null)
+            if (requestedLocation.isUsable && !requestedLocation.needsGeocodeRefresh) {
                 val weatherResult = refreshHelper.getWeather(
                     context,
-                    locationResult.location,
-                    location.longitude != locationResult.location.longitude ||
-                        location.latitude != locationResult.location.latitude,
+                    requestedLocation,
+                    location.longitude != requestedLocation.longitude || location.latitude != requestedLocation.latitude,
                     ignoreCaching,
                     persist = persist
                 )
                 callback.onCompleted(
-                    locationResult.location.copy(weather = weatherResult.weather,
-                        parameters = weatherResult.locationParameters ?: locationResult.location.parameters),
+                    requestedLocation.copy(
+                        weather = weatherResult.weather,
+                        parameters = weatherResult.locationParameters ?: requestedLocation.parameters
+                    ),
                     locationPositionErrors + locationResult.errors + weatherResult.errors
                 )
             } else {
                 callback.onCompleted(
-                    locationResult.location,
+                    requestedLocation,
                     locationPositionErrors + locationResult.errors
                 )
             }
@@ -1142,13 +1167,14 @@ class MainActivityViewModel @Inject constructor(
             // Should never happen
             e.printStackTrace()
             callback.onCompleted(
-                location,
+                requestedLocation,
                 listOf(RefreshError(RefreshErrorType.DATA_REFRESH_FAILED))
             )
         }
     }
 
     override fun onCleared() {
+        cancelRequest()
         leavePreview()
         super.onCleared()
     }
