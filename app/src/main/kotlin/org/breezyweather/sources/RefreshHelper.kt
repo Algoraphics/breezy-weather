@@ -171,6 +171,8 @@ class RefreshHelper @Inject constructor(
             )
 
             return emptyList()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             listOf(
                 RefreshError(

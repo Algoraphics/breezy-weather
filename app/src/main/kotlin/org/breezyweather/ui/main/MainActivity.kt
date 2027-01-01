@@ -63,6 +63,7 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withResumed
 import breezyweather.data.location.LocationRepository
 import breezyweather.data.weather.WeatherRepository
 import breezyweather.domain.location.model.Location
@@ -161,6 +162,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         const val KEY_MAIN_ACTIVITY_LOCATION_FORMATTED_ID = "MAIN_ACTIVITY_LOCATION_FORMATTED_ID"
         const val KEY_MAIN_ACTIVITY_ALERT_ID = "MAIN_ACTIVITY_ALERT_ID"
 
+        const val ACTION_REFRESH_CURRENT_LOCATION = "${BuildConfig.APPLICATION_ID}.ACTION_REFRESH_CURRENT_LOCATION"
         const val ACTION_MANAGEMENT = "${BuildConfig.APPLICATION_ID}.ACTION_MANAGEMENT"
         const val ACTION_SHOW_ALERTS = "${BuildConfig.APPLICATION_ID}.ACTION_SHOW_ALERTS"
 
@@ -326,7 +328,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        consumeIntentAction(getIntent())
+        consumeIntentAction(intent)
     }
 
     override fun onActivityReenter(resultCode: Int, data: Intent) {
@@ -373,6 +375,9 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
     override fun onResume() {
         super.onResume()
+        if (viewModel.currentLocation.value?.location?.isCurrentPosition == true && viewModel.locationPermissionsRequest.value == null) {
+            viewModel.checkToUpdate()
+        }
         embeddedMap?.onResume()
         if (binding.drawerLayout == null && embeddedMap == null) {
             // Let Home and the location list lay out first. Map style/tiles load independently.
@@ -752,6 +757,13 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         if (action.isNullOrEmpty()) return
         val formattedId = intent.getStringExtra(KEY_MAIN_ACTIVITY_LOCATION_FORMATTED_ID)
         when (action) {
+            ACTION_REFRESH_CURRENT_LOCATION -> lifecycleScope.launch {
+                lifecycle.withResumed {
+                    if (viewModel.validLocationList.value.any { it.isCurrentPosition }) {
+                        viewModel.jumpToCurrentLocation(this@MainActivity)
+                    }
+                }
+            }
             ACTION_SHOW_ALERTS -> {
                 val alertId = intent.getStringExtra(KEY_MAIN_ACTIVITY_ALERT_ID)
                 if (!alertId.isNullOrEmpty()) {

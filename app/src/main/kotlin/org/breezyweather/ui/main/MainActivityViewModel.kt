@@ -16,6 +16,7 @@
 
 package org.breezyweather.ui.main
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.os.Build
@@ -77,6 +78,7 @@ import org.breezyweather.ui.main.utils.StatementManager
 import java.util.Date
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 interface WeatherRequestCallback {
@@ -220,11 +222,9 @@ class MainActivityViewModel @Inject constructor(
             addCurrentLocation(context)
         }
 
-        // An already selected or cached GPS forecast may not have triggered a refresh.
-        if (locationPermissionsRequest.value === previousRequest) {
-            currentLocation.value?.location?.takeIf { it.isCurrentPosition }?.let { selected ->
-                requestLocationPermissions(context, selected, triggeredByUser = true)
-            }
+        // Selecting a cached current forecast may not have requested a new location fix.
+        if (locationPermissionsRequest.value === previousRequest && currentLocation.value?.location?.isCurrentPosition == true) {
+            updateWithUpdatingChecking(triggeredByUser = true, checkPermissions = true)
         }
     }
 
@@ -420,10 +420,15 @@ class MainActivityViewModel @Inject constructor(
         // is loading, do nothing.
     }
 
-    private fun currentLocationIsValid() =
-        currentLocation.value?.location?.weather?.isValid(
-            SettingsManager.getInstance(getApplication()).updateInterval.validity
-        ) ?: false
+    private fun currentLocationIsValid(): Boolean {
+        val location = currentLocation.value?.location ?: return false
+        if (location.isCurrentPosition &&
+            System.currentTimeMillis() - currentLocationStore.lastSuccessfulRefresh >= CURRENT_COORDINATE_VALIDITY
+        ) {
+            return false
+        }
+        return location.weather?.isValid(SettingsManager.getInstance(getApplication()).updateInterval.validity) ?: false
+    }
 
     // update.
     fun updateWithUpdatingChecking(
@@ -488,7 +493,12 @@ class MainActivityViewModel @Inject constructor(
 
     private fun requestLocationPermissions(context: Context, location: Location, triggeredByUser: Boolean): Boolean {
         if (!location.isCurrentPosition) return false
-        val missing = getLocatePermissionList(context).filterNot { context.hasPermission(it) }
+        val hasLocationPermission = context.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ||
+            context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+        val missing = getLocatePermissionList(context).filterNot { permission ->
+            context.hasPermission(permission) || (hasLocationPermission &&
+                (permission == Manifest.permission.ACCESS_COARSE_LOCATION || permission == Manifest.permission.ACCESS_FINE_LOCATION))
+        }
         if (missing.isEmpty()) return false
         locationPermissionsRequest.value = PermissionsRequest(missing, location, triggeredByUser)
         return true
@@ -1146,5 +1156,6 @@ class MainActivityViewModel @Inject constructor(
     companion object {
         private const val KEY_FORMATTED_ID = "formatted_id"
         private val DELAY_BEFORE_NEXT_MANUAL_REFRESH = 10.seconds.inWholeMilliseconds
+        private val CURRENT_COORDINATE_VALIDITY = 30.minutes.inWholeMilliseconds
     }
 }

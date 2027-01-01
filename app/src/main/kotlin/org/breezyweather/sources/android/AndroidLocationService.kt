@@ -23,14 +23,19 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
 import io.reactivex.rxjava3.core.Observable
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.rx3.rxObservable
+import kotlinx.coroutines.withTimeoutOrNull
 import org.breezyweather.common.exceptions.LocationAccessOffException
 import org.breezyweather.common.exceptions.LocationException
+import org.breezyweather.common.extensions.hasPermission
 import org.breezyweather.common.source.LocationPositionWrapper
 import org.breezyweather.common.source.LocationSource
 import org.breezyweather.common.utils.helpers.LogHelper
@@ -43,70 +48,67 @@ class AndroidLocationService @Inject constructor() : LocationSource {
     override val id = "native"
     override val name = "Android"
 
-    private lateinit var locationManager: LocationManager
-    private lateinit var locationListener: LocationListenerCompat
-
-    private val bestProvider: String
-        get() = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                locationManager.allProviders.contains(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-            locationManager.allProviders.contains(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            locationManager.allProviders.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            else -> LocationManager.PASSIVE_PROVIDER
-        }
-
     override fun requestLocation(context: Context): Observable<LocationPositionWrapper> {
         if (!hasPermissions(context)) {
             LogHelper.log(msg = "Location permissions missing")
             throw LocationException()
         }
 
-        if (!this::locationManager.isInitialized) {
-            locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        }
-
-        if (!LocationManagerCompat.isLocationEnabled(locationManager)) {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        if (!LocationManagerCompat.isLocationEnabled(manager)) {
             LogHelper.log(msg = "Location service not enabled")
             throw LocationAccessOffException()
         }
 
+        val precise = context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+        val providers = manager.getProviders(true).filter { provider ->
+            provider == LocationManager.NETWORK_PROVIDER ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && provider == LocationManager.FUSED_PROVIDER) ||
+                (precise && provider == LocationManager.GPS_PROVIDER)
+        }
         return rxObservable {
-            locationListener = LocationListenerCompat {
-                clearLocationUpdates(locationListener)
-                val result = trySend(LocationPositionWrapper(longitude = it.longitude, latitude = it.latitude))
-                if (!result.isSuccess) {
-                    close(LocationException())
+            val liveFix = if (providers.isNotEmpty()) {
+                withTimeoutOrNull(TIMEOUT_MILLIS) {
+                    locationUpdates(manager, providers).first()
                 }
+            } else {
+                null
             }
-
-            LocationManagerCompat.requestLocationUpdates(
-                locationManager,
-                bestProvider,
-                LocationRequestCompat.Builder(1000).apply {
-                    setQuality(LocationRequestCompat.QUALITY_BALANCED_POWER_ACCURACY)
-                }.build(),
-                locationListener,
-                Looper.getMainLooper()
-            )
-            delay(TIMEOUT_MILLIS)
-
-            // Fall back to the last known location if it failed to find the location in the given time frame
-            clearLocationUpdates(locationListener)
-            getLastKnownLocation(locationManager)?.let {
-                send(LocationPositionWrapper(it.latitude, it.longitude))
-            } ?: run {
-                // Actually it’s a timeout, but it is more reasonable to say it failed to find location
-                throw LocationException()
-            }
-        }.doOnDispose {
-            if (this::locationListener.isInitialized) {
-                clearLocationUpdates(locationListener)
-            }
+            val fix = liveFix ?: (providers + LocationManager.PASSIVE_PROVIDER)
+                .mapNotNull { manager.getLastKnownLocation(it) }
+                .filter { it.isRecentFix() }
+                .maxByOrNull { it.elapsedRealtimeNanos }
+                ?: throw LocationException()
+            send(LocationPositionWrapper(latitude = fix.latitude, longitude = fix.longitude))
         }
     }
 
-    private fun clearLocationUpdates(listener: LocationListenerCompat) {
-        locationManager.removeUpdates(listener)
+    private fun locationUpdates(manager: LocationManager, providers: List<String>) = callbackFlow<Location> {
+        val listener = LocationListenerCompat { fix ->
+            if (fix.isRecentFix()) trySend(fix)
+        }
+        try {
+            for (provider in providers) {
+                val request = LocationRequestCompat.Builder(1000)
+                    .setQuality(
+                        if (provider == LocationManager.GPS_PROVIDER) {
+                            LocationRequestCompat.QUALITY_HIGH_ACCURACY
+                        } else {
+                            LocationRequestCompat.QUALITY_BALANCED_POWER_ACCURACY
+                        }
+                    )
+                    .build()
+                LocationManagerCompat.requestLocationUpdates(manager, provider, request, listener, Looper.getMainLooper())
+            }
+            awaitClose()
+        } finally {
+            manager.removeUpdates(listener)
+        }
+    }
+
+    private fun Location.isRecentFix(): Boolean {
+        val age = SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos
+        return age in 0..MAX_FIX_AGE_NANOS
     }
 
     override val permissions: Array<String>
@@ -117,19 +119,6 @@ class AndroidLocationService @Inject constructor() : LocationSource {
 
     companion object {
         private val TIMEOUT_MILLIS = 15.seconds.inWholeMilliseconds
-
-        private fun getLastKnownLocation(
-            locationManager: LocationManager,
-        ): Location? {
-            val lastKnownFused = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                locationManager.getLastKnownLocation(LocationManager.FUSED_PROVIDER)
-            } else {
-                null
-            }
-            return lastKnownFused
-                ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-                ?: locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: locationManager.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
-        }
+        private val MAX_FIX_AGE_NANOS = 30.seconds.inWholeNanoseconds
     }
 }

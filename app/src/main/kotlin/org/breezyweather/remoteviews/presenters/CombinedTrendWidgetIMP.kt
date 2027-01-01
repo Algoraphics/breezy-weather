@@ -22,6 +22,7 @@ import org.breezyweather.common.utils.helpers.AsyncHelper
 import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.location.model.isDaylight
 import org.breezyweather.remoteviews.Widgets
+import org.breezyweather.ui.main.MainActivity
 
 object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
 
@@ -43,21 +44,24 @@ object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         val views = getRemoteViews(context, location, width, config.cardStyle, config.cardAlpha)
         for (widgetId in widgetIds) {
             if (location != null) {
-                val refreshIntent = Intent(context, CombinedWidgetRefreshReceiver::class.java)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                    .putExtra(CombinedWidgetRefreshReceiver.EXTRA_LOCATION_ID, location.formattedId)
-                views.setOnClickPendingIntent(
-                    R.id.widget_combined_refresh,
-                    PendingIntent.getBroadcast(
-                        context,
-                        widgetId,
-                        refreshIntent,
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                    )
-                )
+                views.setOnClickPendingIntent(R.id.widget_combined_refresh, refreshPendingIntent(context, widgetId, location))
             }
             manager.updateAppWidget(widgetId, views)
         }
+    }
+
+    private fun refreshPendingIntent(context: Context, widgetId: Int, location: Location): PendingIntent {
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        if (location.isCurrentPosition) {
+            val intent = Intent(context, MainActivity::class.java)
+                .setAction(MainActivity.ACTION_REFRESH_CURRENT_LOCATION)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            return PendingIntent.getActivity(context, widgetId, intent, flags)
+        }
+        val intent = Intent(context, CombinedWidgetRefreshReceiver::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            .putExtra(CombinedWidgetRefreshReceiver.EXTRA_LOCATION_ID, location.formattedId)
+        return PendingIntent.getBroadcast(context, widgetId, intent, flags)
     }
 
     @WorkerThread
