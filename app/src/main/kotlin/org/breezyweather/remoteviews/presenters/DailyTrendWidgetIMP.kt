@@ -260,16 +260,10 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                 val fallbackColor = ContextCompat.getColor(
                     context, if (lightTheme) R.color.colorTextDark else R.color.colorTextLight
                 )
-                val windColor = wind?.let {
-                    when (it.speed?.inBeaufort) {
-                        null -> fallbackColor
-                        in 0..3 -> ContextCompat.getColor(
-                            context,
-                            if (lightTheme) R.color.windLowOnLight else R.color.windLowOnDark
-                        )
-                        else -> it.getColor(context)
-                    }
-                } ?: fallbackColor
+                val windColor = wind?.takeIf { it.speed != null }?.getColor(
+                    context,
+                    if (lightTheme) R.color.windLowOnLight else R.color.windLowOnDark
+                ) ?: fallbackColor
                 val arrow = wind?.drawableArrow?.let {
                     AppCompatResources.getDrawable(context, it)?.mutate()?.apply { setTint(windColor) }
                 }

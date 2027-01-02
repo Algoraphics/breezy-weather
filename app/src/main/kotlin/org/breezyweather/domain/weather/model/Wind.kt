@@ -19,6 +19,7 @@ package org.breezyweather.domain.weather.model
 import android.content.Context
 import android.graphics.Color
 import androidx.annotation.ColorInt
+import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import breezyweather.domain.weather.model.Wind
@@ -26,7 +27,9 @@ import org.breezyweather.R
 import org.breezyweather.common.extensions.formatMeasure
 import org.breezyweather.common.extensions.getBeaufortScaleStrength
 import org.breezyweather.unit.formatting.UnitWidth
+import org.breezyweather.unit.speed.Speed
 import org.breezyweather.unit.speed.Speed.Companion.centimetersPerSecond
+import org.breezyweather.unit.speed.Speed.Companion.milesPerHour
 
 fun Wind.validate(): Wind {
     return copy(
@@ -37,20 +40,27 @@ fun Wind.validate(): Wind {
 }
 
 @ColorInt
-fun Wind.getColor(context: Context): Int {
-    if (speed == null) return Color.TRANSPARENT
-    return getBeaufortColor(context, speed!!.inBeaufort)
+fun Wind.getColor(context: Context, @ColorRes lowWindColor: Int = R.color.windLow): Int {
+    return speed?.let { getWindSpeedColor(context, it, lowWindColor) } ?: Color.TRANSPARENT
 }
 
 @ColorInt
 fun Wind.getGustsColor(context: Context): Int {
-    if (gusts == null) return Color.TRANSPARENT
-    return getBeaufortColor(context, gusts!!.inBeaufort)
+    return gusts?.let { getWindSpeedColor(context, it, R.color.windLow) } ?: Color.TRANSPARENT
 }
 
-internal fun getBeaufortColor(context: Context, bft: Int): Int {
+@ColorInt
+private fun getWindSpeedColor(context: Context, speed: Speed, @ColorRes lowWindColor: Int): Int {
+    return if (speed >= 0.centimetersPerSecond && speed < 7.milesPerHour) {
+        ContextCompat.getColor(context, R.color.colorLevel_1)
+    } else {
+        getBeaufortColor(context, speed.inBeaufort, lowWindColor)
+    }
+}
+
+internal fun getBeaufortColor(context: Context, bft: Int, @ColorRes lowWindColor: Int = R.color.windLow): Int {
     return when (bft) {
-        in 0..<4 -> ContextCompat.getColor(context, R.color.windLow)
+        in 0..<4 -> ContextCompat.getColor(context, lowWindColor)
         in 4..<6 -> ContextCompat.getColor(context, R.color.colorLevel_2)
         in 6..<8 -> ContextCompat.getColor(context, R.color.colorLevel_3)
         in 8..<10 -> ContextCompat.getColor(context, R.color.colorLevel_4)
