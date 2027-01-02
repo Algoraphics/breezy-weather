@@ -94,6 +94,7 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
         val now = ZonedDateTime.now(location.timeZone.toZoneId())
         val historyStart = now.minusHours(24)
         val historyCutoff = historyStart.toInstant().toEpochMilli()
+        val forecastCutoff = now.plusHours(72).toInstant().toEpochMilli()
         val summary = weather.current?.hourlyForecast.orEmpty()
         subtitle.text = summary
         subtitle.visibility = if (summary.isEmpty()) View.GONE else View.VISIBLE
@@ -109,11 +110,11 @@ class HourlyViewHolder(parent: ViewGroup) : AbstractMainCardViewHolder(
 
         fun render(history: RainshineHistoryRange?, previous: ForecastTrendAnchor?) {
             val returningToNow = trendRecyclerView.layoutManager?.isSmoothScrolling == true
-            val hours = if (history == null) {
-                weather.nextHourlyForecast
+            val hours = (if (history == null) {
+                weather.fullNextHourlyForecast
             } else {
-                mergeHistoryHours(location, history, nextOnly = true).filter { it.date.time >= historyCutoff }
-            }
+                mergeHistoryHours(location, history, nextOnly = false)
+            }).filter { it.date.time in historyCutoff..<forecastCutoff }
             displayDates = hours.map { it.date }
             trendRecyclerView.adapter = HourlyTrendAdapter(activity, trendRecyclerView, combinedOverview = true).apply {
                 bindData(location, hours)
