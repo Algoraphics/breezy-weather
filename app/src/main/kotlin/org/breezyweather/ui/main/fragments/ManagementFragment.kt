@@ -118,6 +118,7 @@ import androidx.recyclerview.widget.RecyclerView
 import breezyweather.domain.location.model.Location
 import com.google.accompanist.permissions.PermissionStatus
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.breezyweather.BreezyWeather
 import org.breezyweather.R
@@ -703,31 +704,13 @@ open class ManagementFragment : MainModuleFragment(), TouchReactor {
         )
         itemTouchHelper.attachToRecyclerView(recyclerView)
 
-        // Start a coroutine in the lifecycle scope
-        // FIXME: Race condition
-        lifecycleScope.launch {
-            // repeatOnLifecycle launches the block in a new coroutine every time the
-            // lifecycle is in the STARTED state (or above) and cancels it when it's STOPPED.
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // Trigger the flow and start listening for values.
-                // Note that this happens when lifecycle is STARTED and stops
-                // collecting when the lifecycle is STOPPED
-                viewModel.validLocationList.collect {
-                    // New value received
-                    adapter.update(it, viewModel.currentLocation.value?.location?.formattedId)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            // repeatOnLifecycle launches the block in a new coroutine every time the
-            // lifecycle is in the STARTED state (or above) and cancels it when it's STOPPED.
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // Trigger the flow and start listening for values.
-                // Note that this happens when lifecycle is STARTED and stops
-                // collecting when the lifecycle is STOPPED
-                viewModel.currentLocation.collect {
-                    // New value received
-                    adapter.update(viewModel.validLocationList.value, it?.location?.formattedId)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(viewModel.validLocationList, viewModel.currentLocation, viewModel.favoriteConditions) {
+                    locations, selected, conditions ->
+                    Triple(locations, selected?.location?.formattedId, conditions)
+                }.collect { (locations, selectedId, conditions) ->
+                    adapter.update(locations, selectedId, conditions)
                 }
             }
         }

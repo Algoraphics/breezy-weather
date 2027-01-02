@@ -33,6 +33,18 @@
                 android:maxLines="1"
                 android:textSize="@dimen/widget_subtitle_text_size" />
 
+            <TextView
+                android:id="@+id/widget_combined_updated"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:maxLines="2"
+                android:maxWidth="96dp"
+                android:textSize="@dimen/widget_time_text_size"
+                android:visibility="gone" />
+
             <FrameLayout
                 android:id="@+id/widget_combined_refresh"
                 android:layout_width="44dp"

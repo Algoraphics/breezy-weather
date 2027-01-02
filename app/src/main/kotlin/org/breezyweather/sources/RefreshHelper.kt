@@ -81,6 +81,8 @@ import org.breezyweather.common.utils.helpers.ShortcutsHelper
 import org.breezyweather.domain.location.model.applyPreferredForecastSource
 import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.location.model.isDaylight
+import org.breezyweather.domain.weather.model.FavoriteConditions
+import org.breezyweather.domain.weather.model.favoriteConditionsSource
 import org.breezyweather.domain.settings.CurrentLocationStore
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.domain.settings.SourceConfigStore
@@ -522,6 +524,34 @@ class RefreshHelper @Inject constructor(
         val locationSource = SettingsManager.getInstance(context).locationSource
         val service = sourceManager.getLocationSourceOrDefault(locationSource)
         return service.permissions.filter { it != Manifest.permission.ACCESS_BACKGROUND_LOCATION }
+    }
+
+    internal suspend fun getFavoriteConditions(context: Context, location: Location): FavoriteConditions? {
+        val feature = SourceFeature.CURRENT
+        val source = sourceManager.getWeatherSource(location.favoriteConditionsSource) ?: return null
+        if (!sourceManager.isUsableSourceForFeature(source, location, feature)) return null
+        val features = listOf(feature)
+        return try {
+            val requestLocation = if (source is LocationParametersSource &&
+                source.needsLocationParametersRefresh(location, coordinatesChanged = false, features = features)
+            ) {
+                val parameters = source.requestLocationParameters(context, location)
+                    .awaitFirstOrElse { throw WeatherException() }
+                val sourceParameters = location.parameters[source.id].orEmpty() + parameters
+                location.copy(parameters = location.parameters + (source.id to sourceParameters))
+            } else {
+                location
+            }
+            val current = source.requestWeather(context, requestLocation, features)
+                .awaitFirstOrElse { throw WeatherException() }.current ?: return null
+            if (current.weatherCode == null && current.weatherText.isNullOrBlank()) return null
+            FavoriteConditions(source.id, System.currentTimeMillis(), current.weatherCode, current.weatherText)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            LogHelper.log(msg = "Could not refresh conditions for a favorite with ${source.id}")
+            null
+        }
     }
 
     suspend fun getWeather(

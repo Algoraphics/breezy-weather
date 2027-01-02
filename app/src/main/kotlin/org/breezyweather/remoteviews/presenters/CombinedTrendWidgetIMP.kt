@@ -17,12 +17,17 @@ import breezyweather.domain.location.model.Location
 import org.breezyweather.R
 import org.breezyweather.background.receiver.widget.CombinedWidgetRefreshReceiver
 import org.breezyweather.background.receiver.widget.WidgetTrendCombinedProvider
+import org.breezyweather.common.extensions.getFormattedShortDayAndMonth
+import org.breezyweather.common.extensions.getFormattedTime
+import org.breezyweather.common.extensions.getIsoFormattedDate
 import org.breezyweather.common.extensions.getTabletListAdaptiveWidth
+import org.breezyweather.common.extensions.is12Hour
 import org.breezyweather.common.utils.helpers.AsyncHelper
 import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.location.model.isDaylight
 import org.breezyweather.remoteviews.Widgets
 import org.breezyweather.ui.main.MainActivity
+import java.util.Date
 
 object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
 
@@ -79,6 +84,20 @@ object CombinedTrendWidgetIMP : AbstractRemoteViewsPresenter() {
         views.setViewVisibility(R.id.widget_combined_header, View.VISIBLE)
         views.setTextViewText(R.id.widget_combined_location, location.getPlace(context))
         views.setTextColor(R.id.widget_combined_location, color.textColor)
+        location.weather?.base?.refreshTime?.let { updated ->
+            val time = updated.getFormattedTime(location, context, context.is12Hour)
+            val timestamp = if (updated.getIsoFormattedDate(location) == Date().getIsoFormattedDate(location)) {
+                time
+            } else {
+                "${updated.getFormattedShortDayAndMonth(location, context)} · $time"
+            }
+            views.setTextViewText(
+                R.id.widget_combined_updated,
+                context.getString(R.string.rainshine_widget_updated_at, timestamp)
+            )
+            views.setTextColor(R.id.widget_combined_updated, color.textColor)
+            views.setViewVisibility(R.id.widget_combined_updated, View.VISIBLE)
+        }
         views.setInt(R.id.widget_combined_refresh_icon, "setColorFilter", color.textColor)
         views.setInt(R.id.widget_combined_spinning_icon, "setColorFilter", color.textColor)
         if (location.weather == null) return views

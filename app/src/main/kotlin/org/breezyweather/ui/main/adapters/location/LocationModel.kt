@@ -24,15 +24,23 @@ import org.breezyweather.common.extensions.currentLocale
 import org.breezyweather.common.extensions.getRelativeTime
 import org.breezyweather.common.extensions.uncapitalize
 import org.breezyweather.domain.location.model.getPlace
-import org.breezyweather.domain.settings.SettingsManager
+import org.breezyweather.domain.weather.model.FAVORITE_CONDITIONS_MAX_AGE
+import org.breezyweather.domain.weather.model.FavoriteConditions
+import org.breezyweather.domain.weather.model.currentConditionsUpdatedAt
+import org.breezyweather.domain.weather.model.favoriteConditionsSource
 import java.util.Date
 import kotlin.time.Duration.Companion.hours
 
-class LocationModel(
+class LocationModel internal constructor(
     context: Context,
     val location: Location,
     var selected: Boolean,
+    internal val conditions: FavoriteConditions? = null,
 ) {
+    private val currentUpdatedAt = location.currentConditionsUpdatedAt()
+    private val latest = conditions?.takeIf {
+        it.sourceId == location.favoriteConditionsSource && it.updatedAt > (currentUpdatedAt ?: 0)
+    }
     var weatherCode: WeatherCode? = null
     var weatherText: String? = null
     val currentPosition: Boolean = location.isCurrentPosition
@@ -44,7 +52,14 @@ class LocationModel(
         location.weather?.let { weather ->
             weatherCode = weather.current?.weatherCode
             weatherText = weather.current?.weatherText
-            alerts = weather.currentAlertList.size
+            val alertUpdatedAt = weather.base.alertsUpdateTime ?: weather.base.refreshTime
+            if (alertUpdatedAt != null && Date().time - alertUpdatedAt.time < 24.hours.inWholeMilliseconds) {
+                alerts = weather.currentAlertList.size
+            }
+        }
+        latest?.let {
+            weatherCode = it.weatherCode
+            weatherText = it.weatherText
         }
         body = getWeatherText(context)
     }
@@ -54,22 +69,13 @@ class LocationModel(
             return context.getString(R.string.location_current_not_found_yet)
         }
 
-        val refreshTime = location.weather?.base?.refreshTime
-            ?: return location.administrationLevels()
-
-        if (!location.alertSource.isNullOrEmpty()) {
-            if (refreshTime.time < Date().time - 24.hours.inWholeMilliseconds) {
-                return context.getString(
-                    R.string.location_last_updated_x,
-                    refreshTime.getRelativeTime(context).uncapitalize(context.currentLocale)
-                )
-            } else if (alerts > 0) {
-                return "⚠ " + context.getString(R.string.location_has_active_alerts)
-            }
+        if (!location.alertSource.isNullOrEmpty() && alerts > 0) {
+            return "⚠ " + context.getString(R.string.location_has_active_alerts)
         }
 
-        val validity = SettingsManager.getInstance(context).updateInterval.validity
-        return if (refreshTime.time < Date().time - validity.inWholeMilliseconds) {
+        val updatedAt = latest?.updatedAt ?: currentUpdatedAt ?: return location.administrationLevels()
+        val refreshTime = Date(updatedAt)
+        return if (Date().time - updatedAt >= FAVORITE_CONDITIONS_MAX_AGE) {
             context.getString(
                 R.string.location_last_updated_x,
                 refreshTime.getRelativeTime(context).uncapitalize(context.currentLocale)
@@ -83,5 +89,6 @@ class LocationModel(
 
     fun areItemsTheSame(newItem: LocationModel) = location.formattedId == newItem.location.formattedId
 
-    fun areContentsTheSame(newItem: LocationModel) = location == newItem.location && selected == newItem.selected
+    fun areContentsTheSame(newItem: LocationModel) = location == newItem.location && selected == newItem.selected &&
+        weatherCode == newItem.weatherCode && body == newItem.body && alerts == newItem.alerts
 }

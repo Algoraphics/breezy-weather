@@ -58,6 +58,7 @@ import org.breezyweather.background.updater.AppUpdateChecker
 import org.breezyweather.common.activities.BreezyViewModel
 import org.breezyweather.common.activities.livedata.BusLiveData
 import org.breezyweather.common.extensions.hasPermission
+import org.breezyweather.common.extensions.isOnline
 import org.breezyweather.common.extensions.launchIO
 import org.breezyweather.common.extensions.roundDecimals
 import org.breezyweather.common.source.RefreshError
@@ -66,6 +67,11 @@ import org.breezyweather.domain.location.model.applyPreferredForecastSource
 import org.breezyweather.domain.location.model.getPlace
 import org.breezyweather.domain.location.model.isCloseTo
 import org.breezyweather.domain.settings.CurrentLocationStore
+import org.breezyweather.domain.weather.model.FAVORITE_CONDITIONS_MAX_AGE
+import org.breezyweather.domain.weather.model.FavoriteConditions
+import org.breezyweather.domain.weather.model.FavoriteConditionsCache
+import org.breezyweather.domain.weather.model.currentConditionsUpdatedAt
+import org.breezyweather.domain.weather.model.favoriteConditionsSource
 import org.breezyweather.domain.settings.SettingsManager
 import org.breezyweather.sources.RefreshHelper
 import org.breezyweather.sources.SourceManager
@@ -106,6 +112,10 @@ class MainActivityViewModel @Inject constructor(
     val currentLocation = _currentLocation.asStateFlow()
     private val _validLocationList = MutableStateFlow<List<Location>>(emptyList())
     val validLocationList = _validLocationList.asStateFlow()
+    private val favoriteConditionsCache = FavoriteConditionsCache(application)
+    private val _favoriteConditions = MutableStateFlow<Map<String, FavoriteConditions>>(emptyMap())
+    internal val favoriteConditions = _favoriteConditions.asStateFlow()
+    private var favoriteConditionsJob: Job? = null
     private val recentlyViewed = RecentLocations(application)
     val recentLocations = combine(recentlyViewed.locations, validLocationList) { history, saved ->
         val savedById = saved.associateBy { it.formattedId }
@@ -520,6 +530,47 @@ class MainActivityViewModel @Inject constructor(
 
     fun checkToUpdate() {
         checkToUpdateCurrentLocation()
+    }
+
+    fun refreshFavoriteConditions() {
+        if (favoriteConditionsJob?.isActive == true) return
+        favoriteConditionsJob = viewModelScope.launchIO {
+            val favorites = validLocationList.value.filter { !it.isCurrentPosition && it.isUsable }
+            val cached = favorites.mapNotNull { location ->
+                favoriteConditionsCache.read(location)?.let { location.formattedId to it }
+            }.toMap()
+            favoriteConditionsCache.retain(favorites.map { it.formattedId }.toSet())
+            _favoriteConditions.value = cached
+
+            val context = getApplication<Application>()
+            if (!context.isOnline()) return@launchIO
+            val permits = Semaphore(2)
+            coroutineScope {
+                favorites.map { location ->
+                    async {
+                        permits.withPermit {
+                            val id = location.formattedId
+                            val updatedAt = maxOf(
+                                location.currentConditionsUpdatedAt() ?: 0,
+                                cached[id]?.updatedAt ?: 0
+                            )
+                            val age = System.currentTimeMillis() - updatedAt
+                            if (age in 0L..<FAVORITE_CONDITIONS_MAX_AGE) return@withPermit
+
+                            val conditions = withTimeoutOrNull(20.seconds.inWholeMilliseconds) {
+                                refreshHelper.getFavoriteConditions(context, location)
+                            } ?: return@withPermit
+                            if (validLocationList.value.none {
+                                it.formattedId == id && it.favoriteConditionsSource == conditions.sourceId
+                            }) return@withPermit
+
+                            favoriteConditionsCache.write(location, conditions)
+                            _favoriteConditions.update { it + (id to conditions) }
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
     }
 
     fun updateLocationFromBackground(location: Location) {

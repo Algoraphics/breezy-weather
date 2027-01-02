@@ -354,6 +354,7 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             LicenseComplianceDialog.show(this)
         } else {
             viewModel.checkToUpdate()
+            viewModel.refreshFavoriteConditions()
         }
 
         binding.root.doOnApplyWindowInsets { view, insets ->

@@ -22,6 +22,7 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import breezyweather.domain.location.model.Location
 import org.breezyweather.databinding.ItemLocationCardBinding
+import org.breezyweather.domain.weather.model.FavoriteConditions
 import org.breezyweather.sources.SourceManager
 import org.breezyweather.ui.common.adapters.SyncListAdapter
 import org.breezyweather.ui.theme.resource.ResourcesProviderFactory
@@ -80,21 +81,27 @@ class LocationAdapter(
                 LocationModel(
                     mContext,
                     model.location,
-                    model.location.formattedId == selectedId
+                    model.location.formattedId == selectedId,
+                    model.conditions
                 )
             )
         }
         submitList(modelList)
     }
 
-    fun update(newList: List<Location>, selectedId: String?) {
+    internal fun update(
+        newList: List<Location>,
+        selectedId: String?,
+        conditions: Map<String, FavoriteConditions> = emptyMap(),
+    ) {
         val modelList: MutableList<LocationModel> = ArrayList(newList.size)
         for (l in newList) {
             modelList.add(
                 LocationModel(
                     mContext,
                     l,
-                    l.formattedId == selectedId
+                    l.formattedId == selectedId,
+                    conditions[l.formattedId]
                 )
             )
         }
