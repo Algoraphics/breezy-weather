@@ -51,10 +51,8 @@ import org.breezyweather.domain.weather.model.isToday
 import org.breezyweather.remoteviews.Widgets
 import org.breezyweather.remoteviews.trend.TrendLinearLayout
 import org.breezyweather.remoteviews.trend.WidgetItemView
-import org.breezyweather.ui.theme.ThemeManager
 import org.breezyweather.ui.theme.resource.ResourceHelper
 import org.breezyweather.ui.theme.resource.ResourcesProviderFactory
-import org.breezyweather.ui.theme.weatherView.WeatherViewController
 import org.breezyweather.unit.formatting.UnitWidth
 import kotlin.math.max
 
@@ -162,10 +160,11 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
             highestTemperature, lowestTemperature)
         trendParent.setColor(lightTheme)
 
-        val colors = ThemeManager.getInstance(context).weatherThemeDelegate.getThemeColors(
-            context,
-            WeatherViewController.getWeatherKind(location),
-            WeatherViewController.isDaylight(location)
+        val highColor = ContextCompat.getColor(
+            context, if (lightTheme) R.color.daily_temperature_high_light else R.color.daily_temperature_high_dark
+        )
+        val lowColor = ContextCompat.getColor(
+            context, if (lightTheme) R.color.daily_temperature_low_light else R.color.daily_temperature_low_dark
         )
         trendParent.children.forEachIndexed { i, child ->
             val widgetItemView = child as WidgetItemView
@@ -218,15 +217,15 @@ object DailyTrendWidgetIMP : AbstractRemoteViewsPresenter() {
                     null
                 )
                 widgetItemView.trendItemView.setLineColors(
-                    colors[1],
-                    colors[2],
+                    highColor,
+                    lowColor,
                     if (lightTheme) {
                         ColorUtils.setAlphaComponent(Color.BLACK, (255 * 0.05).toInt())
                     } else {
                         ColorUtils.setAlphaComponent(Color.WHITE, (255 * 0.1).toInt())
                     }
                 )
-                widgetItemView.trendItemView.setShadowColors(colors[1], colors[2], lightTheme)
+                widgetItemView.trendItemView.setShadowColors(highColor, lowColor, lightTheme)
                 widgetItemView.trendItemView.setTextColors(
                     ContextCompat.getColor(
                         context,

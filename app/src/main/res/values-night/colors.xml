@@ -54,6 +54,6 @@
     <color name="sys_widget_background">#404659</color>
 
     <color name="windLow">@color/windLowOnDark</color>
-    <color name="daily_temperature_high">#E5A171</color>
-    <color name="daily_temperature_low">#85AFE0</color>
+    <color name="daily_temperature_high">@color/daily_temperature_high_dark</color>
+    <color name="daily_temperature_low">@color/daily_temperature_low_dark</color>
 </resources>

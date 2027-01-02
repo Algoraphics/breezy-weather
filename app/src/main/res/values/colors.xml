@@ -139,6 +139,10 @@
     <!-- Material You -->
     <color name="sys_widget_background">#DCE2F9</color>
 
-    <color name="daily_temperature_high">#BE7644</color>
-    <color name="daily_temperature_low">#517FB5</color>
+    <color name="daily_temperature_high_light">#BE7644</color>
+    <color name="daily_temperature_high_dark">#E5A171</color>
+    <color name="daily_temperature_high">@color/daily_temperature_high_light</color>
+    <color name="daily_temperature_low_light">#517FB5</color>
+    <color name="daily_temperature_low_dark">#85AFE0</color>
+    <color name="daily_temperature_low">@color/daily_temperature_low_light</color>
 </resources>
